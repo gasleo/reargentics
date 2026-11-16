@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Copia los datos viejos a <data>/ (nunca mueve ni borra). Idempotente:
-# saltea el destino que existe y no es más viejo que el origen.
+# Copies the old data into <data>/ (never moves or deletes). Idempotent:
+# skips a destination that exists and is not older than the source.
 set -euo pipefail
 home="${USERPROFILE:-$HOME}"
 cfg="${REARGENTICS_HOME:-$home/.reargentics}/config.json"

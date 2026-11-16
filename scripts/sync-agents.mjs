@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// Sincroniza la configuración de agentes hacia los formatos propios de cada agente (Claude Code,
-// Codex, Antigravity).
+// Syncs the agent configuration into each agent's own format (Claude Code, Codex,
+// Antigravity).
 //
-//   node scripts/sync-agents.mjs --home           # usuario: núcleo + perfiles → ~/.agents → ~/.claude, ~/.codex y ~/.gemini
-//   node scripts/sync-agents.mjs --repo <ruta>    # repo de Claude → AGENTS.md, .agents/ y .codex/ locales
-//   --check                                       # en cualquier modo: falla si algo quedó desactualizado
+//   node scripts/sync-agents.mjs --home           # user: core + profiles → ~/.agents → ~/.claude, ~/.codex and ~/.gemini
+//   node scripts/sync-agents.mjs --repo <path>    # Claude repo → local AGENTS.md, .agents/ and .codex/
+//   --check                                       # in any mode: fails if anything is stale
 //
-// Modo repo: el repo versiona solo la configuración de Claude Code (CLAUDE.md, .claude/, .mcp.json).
-// Lo que necesitan Codex y Antigravity se genera en el clon local y se excluye en
-// .git/info/exclude, que no viaja con push ni clone: el repo no se entera.
+// Repo mode: the repo versions only the Claude Code configuration (CLAUDE.md, .claude/, .mcp.json).
+// What Codex and Antigravity need is generated in the local clone and excluded in
+// .git/info/exclude, which does not travel with push or clone: the repo never knows.
 //
-// Por qué copias y no symlinks: git en Windows sin modo desarrollador no crea symlinks y los
-// deja como archivos de texto. En --home no hay git de por medio y se usan junctions/symlinks.
+// Why copies and not symlinks: git on Windows without developer mode does not create symlinks and
+// leaves them as text files. In --home there is no git in between and junctions/symlinks are used.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -26,27 +26,27 @@ const argv = process.argv.slice(2);
 const REPO = argv.includes("--repo") ? argv[argv.indexOf("--repo") + 1] : null;
 
 const drift = [];
-const warnings = []; // no bloquean --check: cosas que el script decide no tocar
+const warnings = []; // do not block --check: things the script decides not to touch
 const log = (msg) => console.log(msg);
 
-// ---------- utilidades ----------
+// ---------- utilities ----------
 
 const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null);
 const sameText = (a, b) => a !== null && b !== null && a.replace(/\r/g, "") === b.replace(/\r/g, "");
 
 function writeIfChanged(file, content, label = file) {
   if (sameText(read(file), content)) return;
-  if (CHECK) return drift.push(`desactualizado: ${label}`);
+  if (CHECK) return drift.push(`stale: ${label}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content);
-  log(`  escrito  ${label}`);
+  log(`  written  ${label}`);
 }
 
 function removePath(p, label = p) {
   if (!fs.existsSync(p)) return;
-  if (CHECK) return drift.push(`sobra: ${label}`);
+  if (CHECK) return drift.push(`extra: ${label}`);
   fs.rmSync(p, { recursive: true, force: true });
-  log(`  borrado  ${label}`);
+  log(`  removed  ${label}`);
 }
 
 const listDir = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []);
@@ -58,7 +58,7 @@ function listFiles(dir, base = dir) {
   });
 }
 
-// Espeja src en dst: copia lo que cambió y borra lo que ya no está en src.
+// Mirrors src into dst: copies what changed and removes what is no longer in src.
 function mirrorDir(src, dst, label) {
   const want = new Set(listFiles(src));
   for (const rel of want) {
@@ -69,14 +69,14 @@ function mirrorDir(src, dst, label) {
     const isText = !buf.includes(0);
     const equal = cur && (isText ? sameText(cur.toString("utf8"), buf.toString("utf8")) : cur.equals(buf));
     if (equal) continue;
-    if (CHECK) { drift.push(`desactualizado: ${label}/${rel}`); continue; }
+    if (CHECK) { drift.push(`stale: ${label}/${rel}`); continue; }
     fs.mkdirSync(path.dirname(d), { recursive: true });
     fs.writeFileSync(d, buf);
   }
   for (const rel of listFiles(dst)) if (!want.has(rel)) removePath(path.join(dst, rel), `${label}/${rel}`);
 }
 
-// Frontmatter YAML plano (clave: valor), que es todo lo que usan agentes y skills.
+// Flat YAML frontmatter (key: value), which is all agents and skills use.
 function parseFrontmatter(text) {
   const m = text.replace(/\r/g, "").match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!m) return null;
@@ -93,17 +93,17 @@ function parseFrontmatter(text) {
 
 // ---------- TOML ----------
 
-const tomlStr = (s) => JSON.stringify(s); // un string JSON es un basic string TOML válido
+const tomlStr = (s) => JSON.stringify(s); // a JSON string is a valid TOML basic string
 const tomlKey = (k) => (/^[A-Za-z0-9_-]+$/.test(k) ? k : tomlStr(k));
 const tomlMultiline = (s) => (s.includes("'''") ? tomlStr(s) : `'''\n${s}'''`);
 const tomlArray = (xs) => `[${xs.map(tomlStr).join(", ")}]`;
 
 function agentToToml(meta, body, source) {
   const tools = (meta["claude-tools"] ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-  // Sin Write/Edit en Claude equivale a no escribir archivos: en Codex, sandbox de solo lectura.
+  // No Write/Edit in Claude means no file writes: in Codex, a read-only sandbox.
   const readOnly = tools.length > 0 && !tools.some((t) => t === "Write" || t === "Edit");
   return [
-    `# Generado por scripts/sync-agents.mjs desde ${source}. No editar: editá el original.`,
+    `# Generated by scripts/sync-agents.mjs from ${source}. Do not edit: edit the source.`,
     `name = ${tomlStr(meta.name)}`,
     `description = ${tomlStr(meta.description ?? "")}`,
     ...(readOnly ? [`sandbox_mode = "read-only"`] : []),
@@ -112,7 +112,7 @@ function agentToToml(meta, body, source) {
   ].join("\n");
 }
 
-// .mcp.json (formato de Claude Code, el más difundido) → tablas [mcp_servers.*] de Codex.
+// .mcp.json (Claude Code format, the most widespread) → Codex [mcp_servers.*] tables.
 function mcpToToml(servers) {
   const out = [];
   for (const [name, s] of Object.entries(servers)) {
@@ -126,7 +126,7 @@ function mcpToToml(servers) {
       out.push(`command = ${tomlStr(s.command)}`);
       if (s.args?.length) out.push(`args = ${tomlArray(s.args)}`);
       if (s.cwd) out.push(`cwd = ${tomlStr(s.cwd)}`);
-      // Claude expande "${VAR}"; Codex no, pero puede heredar la variable del entorno.
+      // Claude expands "${VAR}"; Codex does not, but it can inherit the variable from the environment.
       const env = Object.entries(s.env ?? {});
       const passthrough = env.filter(([k, v]) => v === `\${${k}}`).map(([k]) => k);
       const literal = env.filter(([k, v]) => v !== `\${${k}}`);
@@ -138,12 +138,12 @@ function mcpToToml(servers) {
   return out.join("\n");
 }
 
-// ---------- pasos comunes ----------
+// ---------- common steps ----------
 
-// La fuente de un subagente usa `claude-tools` / `claude-model`, no `tools` / `model`: Antigravity
-// lee .agents/agents directo, espera `tools` como lista con sus propios nombres y `model` en
-// inherit|flash|pro, y descarta en silencio el agente que no cumple. Las claves que no conoce
-// las ignora.
+// A subagent source uses `claude-tools` / `claude-model`, not `tools` / `model`: Antigravity
+// reads .agents/agents directly, expects `tools` as a list with its own names and `model` in
+// inherit|flash|pro, and silently drops an agent that does not comply. It ignores the keys it
+// does not know.
 function loadAgents(dir, label) {
   const agents = listDir(dir)
     .filter((e) => e.isFile() && e.name.endsWith(".md"))
@@ -152,12 +152,12 @@ function loadAgents(dir, label) {
     .filter((a) => a.fm?.meta.name);
   for (const a of agents) {
     const bare = ["tools", "model"].filter((k) => k in a.fm.meta);
-    if (bare.length) drift.push(`${label}/${a.file}: usa ${bare.join(", ")}; Antigravity descarta el agente. Renombralo a ${bare.map((k) => "claude-" + k).join(", ")}`);
+    if (bare.length) drift.push(`${label}/${a.file}: uses ${bare.join(", ")}; Antigravity drops the agent. Rename it to ${bare.map((k) => "claude-" + k).join(", ")}`);
   }
   return agents;
 }
 
-// Copia para Claude Code: las claves claude-* vuelven a su nombre nativo.
+// Copy for Claude Code: the claude-* keys go back to their native name.
 const claudeAgentText = (text) =>
   text.replace(/^(---\r?\n[\s\S]*?\r?\n---)/, (fm) => fm.replace(/^claude-(tools|model):/gm, "$1:"));
 
@@ -165,10 +165,10 @@ function syncClaudeAgents(agents, dir, label) {
   let st = null;
   try { st = fs.lstatSync(dir); } catch {}
   if (st?.isSymbolicLink()) {
-    // Antes era un enlace a la fuente; con claude-* hace falta una copia traducida.
-    if (CHECK) return drift.push(`${label} es un enlace; tiene que ser una copia generada`);
+    // It used to be a link to the source; with claude-* a translated copy is needed.
+    if (CHECK) return drift.push(`${label} is a link; it must be a generated copy`);
     fs.unlinkSync(dir);
-    log(`  quitado  enlace ${label}`);
+    log(`  removed  link ${label}`);
   }
   for (const a of agents) writeIfChanged(path.join(dir, a.file), claudeAgentText(a.text), `${label}/${a.file}`);
   for (const e of listDir(dir)) {
@@ -176,11 +176,11 @@ function syncClaudeAgents(agents, dir, label) {
   }
 }
 
-// Antigravity corta cada archivo de reglas en 24.000 bytes; lo que sigue no llega al modelo.
+// Antigravity cuts each rules file at 24,000 bytes; what follows never reaches the model.
 const RULE_LIMIT = 24000;
 function checkRuleSize(text, label) {
   const n = Buffer.byteLength(text ?? "", "utf8");
-  if (n > RULE_LIMIT) drift.push(`${label} pesa ${n} bytes; Antigravity lo trunca en ${RULE_LIMIT}`);
+  if (n > RULE_LIMIT) drift.push(`${label} is ${n} bytes; Antigravity truncates it at ${RULE_LIMIT}`);
 }
 
 function syncCodexAgents(agents, codexAgentsDir, sourceLabel, targetLabel) {
@@ -195,14 +195,16 @@ function syncCodexAgents(agents, codexAgentsDir, sourceLabel, targetLabel) {
   }
 }
 
-// ---------- modo repo (overlay local) ----------
+// ---------- repo mode (local overlay) ----------
 
-const OVERLAY_START = "# >>> reargentics: generado por sync-agents.mjs --repo";
+const OVERLAY_START = "# >>> reargentics: generated by sync-agents.mjs --repo";
+// Marker written by earlier versions; still matched so an existing block is replaced, not duplicated.
+const OVERLAY_START_LEGACY = "# >>> reargentics: generado por sync-agents.mjs --repo";
 const OVERLAY_END = "# <<< reargentics";
 
 const git = (root, ...a) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8" }).trim();
 
-// Inversa de claudeAgentText: la copia para Antigravity no puede llevar tools/model de Claude.
+// Inverse of claudeAgentText: the Antigravity copy cannot carry Claude's tools/model.
 const agnosticAgentText = (text) =>
   text.replace(/^(---\r?\n[\s\S]*?\r?\n---)/, (fm) => fm.replace(/^(tools|model):/gm, "claude-$1:"));
 
@@ -212,20 +214,20 @@ function syncRepo(root) {
   const tracked = new Set(git(root, "ls-files").split("\n").filter(Boolean));
   const isTracked = (p) => [...tracked].some((f) => f === p || f.startsWith(p + "/"));
   const generated = [];
-  const gen = (p) => { if (isTracked(p)) { warnings.push(`${p} está versionado; no se toca`); return false; } generated.push(p); return true; };
+  const gen = (p) => { if (isTracked(p)) { warnings.push(`${p} is tracked; left untouched`); return false; } generated.push(p); return true; };
 
-  // Instrucciones: Codex y Antigravity leen AGENTS.md.
+  // Instructions: Codex and Antigravity read AGENTS.md.
   if (gen("AGENTS.md")) {
     const claude = read(rel("CLAUDE.md"));
     if (claude !== null) { writeIfChanged(rel("AGENTS.md"), claude, "AGENTS.md"); checkRuleSize(claude, "CLAUDE.md"); }
   }
 
-  // Skills: Codex y Antigravity leen .agents/skills. Las entradas que no son carpeta (un symlink
-  // que git guardó como texto) se saltean.
+  // Skills: Codex and Antigravity read .agents/skills. Entries that are not folders (a symlink
+  // that git stored as text) are skipped.
   const skills = listDir(rel(".claude", "skills")).filter((e) => e.isDirectory()).map((e) => e.name);
   for (const s of skills) if (gen(`.agents/skills/${s}`)) mirrorDir(rel(".claude", "skills", s), rel(".agents", "skills", s), `.agents/skills/${s}`);
 
-  // Subagentes: Antigravity lee .agents/agents; Codex, .codex/agents/*.toml.
+  // Subagents: Antigravity reads .agents/agents; Codex, .codex/agents/*.toml.
   const agents = listDir(rel(".claude", "agents"))
     .filter((e) => e.isFile() && e.name.endsWith(".md") && e.name !== "README.md")
     .map((e) => ({ file: e.name, text: agnosticAgentText(fs.readFileSync(rel(".claude", "agents", e.name), "utf8")) }))
@@ -238,10 +240,10 @@ function syncRepo(root) {
     writeIfChanged(rel(".codex", "config.toml"), mcpToToml(mcp), ".codex/config.toml");
   }
 
-  // Lo generado antes y que ya no corresponde se borra; solo lo que figura en el bloque anterior.
+  // What was generated before and no longer applies is removed; only what is listed in the previous block.
   const excludeFile = path.resolve(root, git(root, "rev-parse", "--git-common-dir"), "info", "exclude");
   const cur = read(excludeFile) ?? "";
-  const re = new RegExp(`${escapeRe(OVERLAY_START)}\\r?\\n([\\s\\S]*?)${escapeRe(OVERLAY_END)}\\r?\\n?`);
+  const re = new RegExp(`(?:${escapeRe(OVERLAY_START)}|${escapeRe(OVERLAY_START_LEGACY)})\\r?\\n([\\s\\S]*?)${escapeRe(OVERLAY_END)}\\r?\\n?`);
   const before = (cur.match(re)?.[1] ?? "").split(/\r?\n/).filter(Boolean).map((l) => l.replace(/^\//, ""));
   for (const p of before) if (!generated.includes(p) && !isTracked(p)) removePath(rel(p), p);
   const block = `${OVERLAY_START}\n${generated.map((p) => "/" + p).join("\n")}\n${OVERLAY_END}\n`;
@@ -294,7 +296,7 @@ function writeResolved(src, dst, vars, label, written) {
       const buf = fs.readFileSync(s);
       const cur = fs.existsSync(d) ? fs.readFileSync(d) : null;
       if (cur?.equals(buf)) continue;
-      if (CHECK) { drift.push(`desactualizado: ${label}/${rel}`); continue; }
+      if (CHECK) { drift.push(`stale: ${label}/${rel}`); continue; }
       fs.mkdirSync(path.dirname(d), { recursive: true });
       fs.writeFileSync(d, buf);
     }
@@ -306,7 +308,7 @@ function mergeJson(parts, key, label) {
   for (const { name, obj } of parts) {
     for (const [k, v] of Object.entries(obj?.[key] ?? {})) {
       if (key === "mcpServers") {
-        if (k in out) drift.push(`${label}: «${k}» definido dos veces (${name})`);
+        if (k in out) drift.push(`${label}: "${k}" defined twice (${name})`);
         out[k] = v;
       } else (out[k] ??= []).push(...v);
     }
@@ -318,12 +320,12 @@ let AGENTS_OUT = null;
 
 function compose(home) {
   const cfg = loadConfig(home);
-  if (!cfg) return log("sin ~/.reargentics/config.json: se usa ~/.agents tal cual");
+  if (!cfg) return log("no ~/.reargentics/config.json: using ~/.agents as is");
   const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const out = path.join(home, ".agents");
   AGENTS_OUT = out;
   const coreVars = { home: home.replace(/\\/g, "/"), agents: out.replace(/\\/g, "/"), reargentics: core.replace(/\\/g, "/"), data: cfg.data };
-  log(`componer: ${core} + ${cfg.active.join(", ")} → ${out}`);
+  log(`compose: ${core} + ${cfg.active.join(", ")} → ${out}`);
 
   const tracked = new Set(git(core, "ls-files").split("\n").filter(Boolean));
   // Every folder in core/skills is a core skill; third-party skills live only in ~/.agents/skills.
@@ -334,18 +336,18 @@ function compose(home) {
   let st = null;
   try { st = fs.lstatSync(out); } catch {}
   if (st?.isSymbolicLink()) {
-    if (CHECK) return drift.push("~/.agents es un enlace; falta componer");
+    if (CHECK) return drift.push("~/.agents is a link; compose is missing");
     const foreign = listDir(path.join(core, "skills")).filter((e) => !coreSkills.includes(e.name)).map((e) => e.name);
     fs.unlinkSync(out);
     fs.mkdirSync(path.join(out, "skills"), { recursive: true });
     for (const f of foreign) fs.renameSync(path.join(core, "skills", f), path.join(out, "skills", f));
-    log(`  ~/.agents pasa a carpeta compuesta (${foreign.length} skills de terceros movidas)`);
+    log(`  ~/.agents becomes a composed folder (${foreign.length} third-party skills moved)`);
   }
 
   const sources = [{ name: "core", dir: core, vars: coreVars }];
   for (const id of cfg.active) {
     const dir = path.join(cfg.dir, "profiles", id);
-    if (!fs.existsSync(dir)) { drift.push(`perfil activo sin carpeta: ${dir}`); continue; }
+    if (!fs.existsSync(dir)) { drift.push(`active profile without a folder: ${dir}`); continue; }
     sources.push({ name: id, dir, vars: { ...coreVars, ...profileVars(cfg, id, home) } });
   }
 
@@ -357,9 +359,9 @@ function compose(home) {
       for (const e of listDir(base)) {
         if (s.name === "core" && kind === "skills" && !coreSkills.includes(e.name)) continue;
         const key = `${kind}/${e.name}`;
-        if (owner.has(key)) { drift.push(`${key} está en ${owner.get(key)} y en ${s.name}`); continue; }
+        if (owner.has(key)) { drift.push(`${key} is in ${owner.get(key)} and in ${s.name}`); continue; }
         owner.set(key, s.name);
-        if (kind === "skills" && RESERVED.has(e.name)) drift.push(`skill con nombre reservado: ${e.name} (${s.name})`);
+        if (kind === "skills" && RESERVED.has(e.name)) drift.push(`skill with a reserved name: ${e.name} (${s.name})`);
         if (e.isDirectory()) writeResolved(path.join(base, e.name), path.join(out, kind, e.name), s.vars, `~/.agents/${key}`, written);
         else if (e.isFile()) {
           written.add(key);
@@ -370,7 +372,7 @@ function compose(home) {
   }
 
   // Instructions: core base + each profile + generated vault section.
-  const parts = [`<!-- Generado por reargentics (sync-agents.mjs --home) desde ${coreVars.reargentics}/AGENTS.base.md y los perfiles activos. No editar. -->\n`];
+  const parts = [`<!-- Generated by reargentics (sync-agents.mjs --home) from ${coreVars.reargentics}/AGENTS.base.md and the active profiles. Do not edit. -->\n`];
   for (const s of sources) {
     const f = path.join(s.dir, s.name === "core" ? "AGENTS.base.md" : "profile.md");
     const t = read(f);
@@ -414,18 +416,20 @@ function compose(home) {
   writeIfChanged(manifestFile, JSON.stringify(list, null, 2) + "\n", "~/.agents/.reargentics-manifest.json");
 
   // Guards: nothing unresolved, and the core never names a profile's private terms.
-  if (/\{\{[a-z.]+\}\}/.test(agentsMd)) drift.push("~/.agents/AGENTS.md tiene marcadores sin resolver");
+  if (/\{\{[a-z.]+\}\}/.test(agentsMd)) drift.push("~/.agents/AGENTS.md has unresolved placeholders");
   const terms = [...new Set([...cfg.active, ...cfg.active.map((id) => cfg.profiles[id].main), ...(cfg.privateTerms ?? [])])].filter((t) => t !== "personal");
   const re = new RegExp(`\\b(${terms.map(escapeRe).join("|")})\\b`, "i");
   for (const f of tracked) {
     const t = read(path.join(core, f));
-    if (t !== null && re.test(t)) drift.push(`el núcleo nombra un término privado (${t.match(re)[0]}): ${f}`);
+    if (t !== null && re.test(t)) drift.push(`the core names a private term (${t.match(re)[0]}): ${f}`);
   }
 }
 
-// ---------- modo usuario ----------
+// ---------- user mode ----------
 
-const BLOCK_START = "# >>> agents-sync: generado desde ~/.agents/mcp.json. No editar este bloque.";
+const BLOCK_START = "# >>> agents-sync: generated from ~/.agents/mcp.json. Do not edit this block.";
+// Marker written by earlier versions; still matched so the existing block is replaced, not duplicated.
+const BLOCK_START_LEGACY = "# >>> agents-sync: generado desde ~/.agents/mcp.json. No editar este bloque.";
 const BLOCK_END = "# <<< agents-sync";
 
 function linkDir(target, link, label) {
@@ -433,33 +437,33 @@ function linkDir(target, link, label) {
   try { st = fs.lstatSync(link); } catch {}
   if (st?.isSymbolicLink()) {
     if (path.resolve(fs.readlinkSync(link)) === path.resolve(target)) return;
-    if (CHECK) return drift.push(`enlace a otro destino: ${label}`);
+    if (CHECK) return drift.push(`link to another target: ${label}`);
     fs.unlinkSync(link);
   } else if (st) {
-    return warnings.push(`existe como carpeta real, no se toca: ${label}`);
+    return warnings.push(`exists as a real folder, left untouched: ${label}`);
   }
-  if (CHECK) return drift.push(`falta enlace: ${label}`);
+  if (CHECK) return drift.push(`missing link: ${label}`);
   fs.mkdirSync(path.dirname(link), { recursive: true });
   fs.symlinkSync(target, link, "junction");
-  log(`  enlace   ${label} -> ${target}`);
+  log(`  link     ${label} -> ${target}`);
 }
 
 function syncHome(home) {
   const src = path.join(home, ".agents");
   const claude = path.join(home, ".claude");
   const codex = path.join(home, ".codex");
-  log(`usuario: ${src}`);
+  log(`user: ${src}`);
 
-  // Antigravity (y Gemini CLI) viven en ~/.gemini; si no está instalado, no se crea nada.
+  // Antigravity (and Gemini CLI) live in ~/.gemini; if it is not installed, nothing is created.
   const gemini = path.join(home, ".gemini");
   const agy = fs.existsSync(gemini) ? path.join(gemini, "config") : null;
 
-  // Instrucciones globales: Claude las importa (@~/.agents/AGENTS.md); Codex y Antigravity
-  // necesitan el archivo. Para Antigravity va un solo archivo: lee GEMINI.md y AGENTS.md de
-  // ~/.gemini y, si son copias distintas, carga las dos. GEMINI.md lo lee también Gemini CLI.
+  // Global instructions: Claude imports them (@~/.agents/AGENTS.md); Codex and Antigravity
+  // need the file. Antigravity gets a single file: it reads GEMINI.md and AGENTS.md from
+  // ~/.gemini and, if they are different copies, loads both. Gemini CLI also reads GEMINI.md.
   const instructions = read(path.join(src, "AGENTS.md"));
   if (instructions !== null) {
-    const generated = `<!-- Generado desde ~/.agents/AGENTS.md por sync-agents --home. Editá el original. -->\n\n${instructions}`;
+    const generated = `<!-- Generated from ~/.agents/AGENTS.md by sync-agents --home. Edit the source. -->\n\n${instructions}`;
     writeIfChanged(path.join(codex, "AGENTS.md"), generated, "~/.codex/AGENTS.md");
     if (agy) {
       writeIfChanged(path.join(gemini, "GEMINI.md"), generated, "~/.gemini/GEMINI.md");
@@ -470,14 +474,14 @@ function syncHome(home) {
   const skipped = [];
   for (const e of listDir(path.join(src, "skills"))) {
     if (!e.isDirectory()) continue;
-    // Sin descripción el modelo no sabe cuándo usarla: no se publica, se avisa.
+    // Without a description the model does not know when to use it: it is not published, a warning is issued.
     const fm = parseFrontmatter(read(path.join(src, "skills", e.name, "SKILL.md")) ?? "");
     const desc = fm?.meta.description ?? "";
-    if (!desc || desc === "(no description)") { skipped.push(e.name); warnings.push(`skill sin descripción, no se enlaza: ~/.agents/skills/${e.name}`); continue; }
+    if (!desc || desc === "(no description)") { skipped.push(e.name); warnings.push(`skill without a description, not linked: ~/.agents/skills/${e.name}`); continue; }
     linkDir(path.join(src, "skills", e.name), path.join(claude, "skills", e.name), `~/.claude/skills/${e.name}`);
   }
-  // Antigravity no sigue los enlaces de ~/.gemini/config/skills/: se le declara la carpeta
-  // fuente en skills.json, con las mismas exclusiones. La ruta va absoluta: ahí no expande `~`.
+  // Antigravity does not follow the links in ~/.gemini/config/skills/: the source folder is
+  // declared to it in skills.json, with the same exclusions. The path is absolute: it does not expand `~` there.
   if (agy) {
     const abs = path.join(src, "skills").replace(/\\/g, "/");
     const decl = { entries: [{ path: abs, ...(skipped.length ? { exclude: skipped } : {}) }] };
@@ -489,30 +493,30 @@ function syncHome(home) {
     const agents = loadAgents(agentsDir, "~/.agents/agents");
     syncClaudeAgents(agents, path.join(claude, "agents"), "~/.claude/agents");
     syncCodexAgents(agents, path.join(codex, "agents"), "~/.agents/agents", "~/.codex/agents");
-    // Antigravity entiende la fuente tal cual.
+    // Antigravity understands the source as is.
     if (agy) linkDir(agentsDir, path.join(agy, "agents"), "~/.gemini/config/agents");
   }
 
   const mcpFile = read(path.join(src, "mcp.json"));
-  // Antigravity usa el mismo formato que la fuente; el archivo es entero de este script.
+  // Antigravity uses the same format as the source; the whole file belongs to this script.
   if (mcpFile !== null && agy) writeIfChanged(path.join(agy, "mcp_config.json"), mcpFile, "~/.gemini/config/mcp_config.json");
   if (mcpFile !== null) {
     const cfgPath = path.join(codex, "config.toml");
     const cfg = read(cfgPath) ?? "";
     const block = `${BLOCK_START}\n${mcpToToml(JSON.parse(mcpFile).mcpServers ?? {})}${BLOCK_END}\n`;
-    const re = new RegExp(`${escapeRe(BLOCK_START)}[\\s\\S]*?${escapeRe(BLOCK_END)}\\n?`);
+    const re = new RegExp(`(?:${escapeRe(BLOCK_START)}|${escapeRe(BLOCK_START_LEGACY)})[\\s\\S]*?${escapeRe(BLOCK_END)}\\n?`);
     const next = re.test(cfg) ? cfg.replace(re, block) : `${cfg.replace(/\s*$/, "\n\n")}${block}`;
-    writeIfChanged(cfgPath, next, "~/.codex/config.toml (bloque agents-sync)");
+    writeIfChanged(cfgPath, next, "~/.codex/config.toml (agents-sync block)");
   }
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// ---------- hooks compartidos (Antigravity) ----------
-// Antigravity tiene otros eventos y otro payload (camelCase, sin SessionEnd ni subagentes): la
-// sección "antigravity" de ~/.agents/hooks.json los declara ya envueltos en agy-hook, que traduce
-// al contrato común. Van bajo el nombre "agents-sync" en ~/.gemini/config/hooks.json, al lado de
-// los de Orca, que no se tocan.
+// ---------- shared hooks (Antigravity) ----------
+// Antigravity has other events and another payload (camelCase, no SessionEnd or subagents): the
+// "antigravity" section of ~/.agents/hooks.json declares them already wrapped in agy-hook, which
+// translates to the common contract. They go under the name "agents-sync" in
+// ~/.gemini/config/hooks.json, next to Orca's, which are left untouched.
 
 function syncAntigravityHooks(home) {
   const canon = read(path.join(home, ".agents", "hooks.json"));
@@ -525,15 +529,15 @@ function syncAntigravityHooks(home) {
   writeIfChanged(file, JSON.stringify(cur, null, 2) + "\n", "~/.gemini/config/hooks.json (agents-sync)");
 }
 
-// ---------- hooks compartidos (Codex) ----------
-// ~/.agents/hooks.json usa el formato de hooks de Claude Code, que Codex también acepta. Se
-// agregan a ~/.codex/hooks.json sin tocar los que ya están (Orca escribe los suyos ahí) y se
-// marcan como confiables: Codex ignora en silencio los hooks que no tienen trusted_hash.
+// ---------- shared hooks (Codex) ----------
+// ~/.agents/hooks.json uses the Claude Code hooks format, which Codex also accepts. They are
+// added to ~/.codex/hooks.json without touching the ones already there (Orca writes its own
+// there) and marked as trusted: Codex silently ignores hooks that have no trusted_hash.
 
-// Agrega a cur.hooks los hooks de want que falten, sin tocar los que ya están. Dos comandos son
-// el mismo aunque uno tenga la ruta entre comillas (así los escribe Claude Code a mano). El
-// matcher no se compara a propósito: si un hook ya está con un matcher propio (por ejemplo
-// `startup` en vez de todo SessionStart), es una elección local y se respeta.
+// Adds to cur.hooks the hooks from want that are missing, without touching the ones already there.
+// Two commands are the same even if one has the path in quotes (that is how Claude Code writes
+// them by hand). The matcher is deliberately not compared: if a hook is already there with its own
+// matcher (for example `startup` instead of all of SessionStart), that is a local choice and is respected.
 const sameCommand = (a, b) => a.replace(/"/g, "") === b.replace(/"/g, "");
 // Hooks this tool installed in earlier layouts (or installs now). One of them that is no longer
 // wanted is removed, so moving a binary does not leave the old command running twice.
@@ -565,10 +569,11 @@ function mergeHooks(cur, want, skip = () => false) {
   return commands;
 }
 
-// ---------- hooks compartidos (Claude Code) ----------
-// Claude Code lee los hooks de settings.json: el de ~/.claude y, en las sesiones que lanza Orca,
-// el del perfil propio de Orca (%APPDATA%/orca/claude-profiles/<id>/home), que es otra copia. Se
-// agregan los que falten en todos; los demás hooks y settings de cada archivo no se tocan.
+// ---------- shared hooks (Claude Code) ----------
+// Claude Code reads hooks from settings.json: the one in ~/.claude and, in sessions launched by
+// Orca, the one in Orca's own profile (%APPDATA%/orca/claude-profiles/<id>/home), which is another
+// copy. The missing ones are added to all of them; the other hooks and settings in each file are
+// left untouched.
 
 function syncClaudeHooks(home) {
   const canon = read(path.join(home, ".agents", "hooks.json"));
@@ -578,15 +583,15 @@ function syncClaudeHooks(home) {
   const profiles = path.join(process.env.APPDATA ?? path.join(home, "AppData", "Roaming"), "orca", "claude-profiles");
   for (const e of listDir(profiles)) {
     const f = path.join(profiles, e.name, "home", "settings.json");
-    if (e.isDirectory() && fs.existsSync(f)) files.push([f, `perfil Orca ${e.name}/settings.json`]);
+    if (e.isDirectory() && fs.existsSync(f)) files.push([f, `Orca profile ${e.name}/settings.json`]);
   }
   for (const [file, label] of files) {
     const text = read(file);
     if (text === null) continue;
     let cur;
-    try { cur = JSON.parse(text); } catch { warnings.push(`${label} no es JSON válido, no se tocan sus hooks`); continue; }
-    // memory-context inyecta la memoria en Codex y Antigravity; Claude Code la carga solo. El
-    // journal en PostToolUse es el reemplazo de Codex para PostToolUseFailure, que Claude sí tiene.
+    try { cur = JSON.parse(text); } catch { warnings.push(`${label} is not valid JSON, its hooks are left untouched`); continue; }
+    // memory-context injects memory into Codex and Antigravity; Claude Code loads it on its own.
+    // The journal on PostToolUse is Codex's replacement for PostToolUseFailure, which Claude does have.
     const skip = (cmd, event) => cmd.includes("memory-context") || (event === "PostToolUse" && cmd.includes("journal.exe"));
     dropStaleHooks(cur, mergeHooks(cur, want, skip), home);
     writeIfChanged(file, JSON.stringify(cur, null, 2) + "\n", `${label} (hooks)`);
@@ -605,23 +610,23 @@ async function syncCodexHooks(home) {
   if (!commands.size) return;
 
   let server;
-  try { server = await codexAppServer(); } catch (e) { return warnings.push(`no pude hablar con codex app-server para confiar hooks: ${e.message}`); }
+  try { server = await codexAppServer(); } catch (e) { return warnings.push(`could not talk to codex app-server to trust hooks: ${e.message}`); }
   try {
     const list = async () => flattenHooks((await server.request("hooks/list", { cwds: [home] })).result)
       .filter((h) => commands.has(h.command));
     const untrusted = (await list()).filter((h) => h.trustStatus !== "trusted");
     if (!untrusted.length) return;
-    if (CHECK) return drift.push(`hooks de Codex sin confiar: ${untrusted.map((h) => h.key).join(", ")}`);
+    if (CHECK) return drift.push(`untrusted Codex hooks: ${untrusted.map((h) => h.key).join(", ")}`);
     const value = Object.fromEntries(untrusted.map((h) => [h.key, { trusted_hash: h.currentHash }]));
     const w = await server.request("config/batchWrite", { edits: [{ keyPath: "hooks.state", value, mergeStrategy: "upsert" }], reloadUserConfig: true });
-    if (w.error) return warnings.push(`codex no aceptó la confianza de hooks: ${JSON.stringify(w.error)}`);
+    if (w.error) return warnings.push(`codex did not accept the hooks trust: ${JSON.stringify(w.error)}`);
     const still = (await list()).filter((h) => h.trustStatus !== "trusted");
-    if (still.length) warnings.push(`hooks de Codex que siguen sin confiar: ${still.map((h) => h.key).join(", ")}`);
-    else log(`  confiados ${untrusted.length} hooks de Codex`);
+    if (still.length) warnings.push(`Codex hooks still untrusted: ${still.map((h) => h.key).join(", ")}`);
+    else log(`  trusted ${untrusted.length} Codex hooks`);
   } finally { server.close(); }
 }
 
-// Cliente mínimo del app-server de Codex (JSON-RPC por stdio), el mismo canal que usa Orca.
+// Minimal client for the Codex app-server (JSON-RPC over stdio), the same channel Orca uses.
 async function codexAppServer() {
   const { spawn } = await import("node:child_process");
   const readline = await import("node:readline");
@@ -634,7 +639,7 @@ async function codexAppServer() {
   const send = (msg) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
   const request = (method, params) => new Promise((resolve, reject) => {
     const n = ++id;
-    const t = setTimeout(() => reject(new Error(`${method}: sin respuesta`)), 30000);
+    const t = setTimeout(() => reject(new Error(`${method}: no response`)), 30000);
     pending.set(n, (m) => { clearTimeout(t); resolve(m); });
     send({ id: n, method, params });
   });
@@ -663,16 +668,16 @@ if (HOME) {
   await syncCodexHooks(os.homedir());
 } else if (REPO) syncRepo(path.resolve(REPO));
 else {
-  console.error("uso: sync-agents.mjs --home | --repo <ruta> [--check]");
+  console.error("usage: sync-agents.mjs --home | --repo <path> [--check]");
   process.exit(2);
 }
 
-if (warnings.length) console.error(warnings.map((w) => `  aviso: ${w}`).join("\n"));
+if (warnings.length) console.error(warnings.map((w) => `  warning: ${w}`).join("\n"));
 if (drift.length) {
   console.error(drift.map((d) => `  ${d}`).join("\n"));
   if (CHECK) {
-    console.error(`\n${drift.length} diferencia(s). Corré node scripts/sync-agents.mjs ${HOME ? "--home" : `--repo ${REPO}`}.`);
+    console.error(`\n${drift.length} difference(s). Run node scripts/sync-agents.mjs ${HOME ? "--home" : `--repo ${REPO}`}.`);
     process.exit(1);
   }
 }
-log(CHECK ? "ok: todo sincronizado" : "listo");
+log(CHECK ? "ok: all in sync" : "done");

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila cada cmd/<nombre> en bin/<nombre>.exe
+# Builds each cmd/<name> into bin/<name>.exe
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p bin

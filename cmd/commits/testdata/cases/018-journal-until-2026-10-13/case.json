@@ -1,0 +1,9 @@
+{
+  "name": "journal --until 2026-10-13",
+  "args": [
+    "--until",
+    "2026-10-13"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

@@ -1,0 +1,10 @@
+{
+  "name": "accents and ñ",
+  "args": [
+    "configuración",
+    "--note",
+    "señal ñandú ¿qué? 日本語 🚀"
+  ],
+  "dir": "",
+  "code": 0
+}

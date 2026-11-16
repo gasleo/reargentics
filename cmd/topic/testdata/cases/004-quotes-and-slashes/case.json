@@ -1,0 +1,10 @@
+{
+  "name": "quotes and slashes",
+  "args": [
+    "tema \"raro\"",
+    "--note",
+    "dijo \"hola\" \\ C:\\ruta\\ 'simple'"
+  ],
+  "dir": "",
+  "code": 0
+}

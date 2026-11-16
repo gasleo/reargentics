@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resolver ports",
+  "description": "Which adapter implements each port for a workflow package.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tickets": { "$ref": "#/$defs/port" },
+    "vcs": { "$ref": "#/$defs/port" },
+    "deploy-gate": { "$ref": "#/$defs/port" },
+    "environments": { "$ref": "#/$defs/port" },
+    "knowledge": { "$ref": "#/$defs/port" }
+  },
+  "$defs": {
+    "port": {
+      "type": "object",
+      "required": ["kind", "ref"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["skill", "mcp", "command", "path", "manual"], "description": "skill, mcp and command name an implementation; path points to a folder or file (knowledge); manual means the user does it and confirms." },
+        "ref": { "type": "string", "minLength": 1, "description": "Skill name, MCP server name, command line, path, or a short description for manual." },
+        "note": { "type": "string", "description": "Limits and rules of the adapter, such as read-only or approval per write." }
+      }
+    }
+  }
+}

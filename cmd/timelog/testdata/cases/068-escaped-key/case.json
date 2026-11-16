@@ -1,0 +1,8 @@
+{
+  "name": "escaped key",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

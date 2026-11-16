@@ -1,0 +1,10 @@
+{
+  "name": "--at invalid",
+  "args": [
+    "ACME-1",
+    "--at",
+    "ayer"
+  ],
+  "dir": "",
+  "code": 1
+}

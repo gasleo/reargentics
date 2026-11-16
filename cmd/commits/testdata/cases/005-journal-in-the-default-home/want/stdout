@@ -1,0 +1,18 @@
+
+2026-10-13
+  08:30  ACME-2222    acmeco-mobile                33333333  ↑ fix: corrección de tildes ñandú 🚀
+  09:00  ACME-1111    acm-tenants-api              22222222  ↑ feat(ACME-1111): primero (amend)
+  23:30  acme-3333    r-medianoche                 55555555    tarde
+  02:30  ACME-3333    r-utc                        66666666    en UTC, 23:30 local del 13
+
+2026-10-14
+  09:00  (ticketless) r-sin-ticket                 77777777    sin ticket
+  09:30  ACME-4444    r-crlf                       88888888    crlf
+
+2026-10-15
+  09:00  (ticketless) r-campos                     99999999    undefined
+
+{{TODAY}}
+  08:00  ACME-5555    r-hoy                        aaaaaaaa    de hoy
+
+↑ = pushed

@@ -1,0 +1,8 @@
+{
+  "name": "payload real",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

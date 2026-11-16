@@ -1,0 +1,8 @@
+{
+  "name": "empty journal",
+  "args": [
+    "--all"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

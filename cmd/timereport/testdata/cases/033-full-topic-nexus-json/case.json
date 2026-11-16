@@ -1,0 +1,10 @@
+{
+  "name": "full --topic nexus --json",
+  "args": [
+    "--topic",
+    "nexus",
+    "--json"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

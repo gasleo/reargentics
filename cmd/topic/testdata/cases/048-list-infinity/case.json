@@ -1,0 +1,9 @@
+{
+  "name": "--list Infinity",
+  "args": [
+    "--list",
+    "Infinity"
+  ],
+  "dir": "",
+  "code": 0
+}

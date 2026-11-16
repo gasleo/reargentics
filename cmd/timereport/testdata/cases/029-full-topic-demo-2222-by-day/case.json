@@ -1,0 +1,10 @@
+{
+  "name": "full --topic DEMO-2222 --by-day",
+  "args": [
+    "--topic",
+    "DEMO-2222",
+    "--by-day"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

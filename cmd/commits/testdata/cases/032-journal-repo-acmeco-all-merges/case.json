@@ -1,0 +1,11 @@
+{
+  "name": "journal --repo acmeco --all --merges",
+  "args": [
+    "--repo",
+    "acmeco",
+    "--all",
+    "--merges"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

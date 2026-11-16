@@ -1,0 +1,8 @@
+{
+  "name": "cwd relative",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT}}\\plain"
+}

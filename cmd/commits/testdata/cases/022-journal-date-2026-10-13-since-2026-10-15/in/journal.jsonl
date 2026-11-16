@@ -1,0 +1,18 @@
+{"ts":"2026-10-13T09:00:00-03:00","event":"commit","repo":"acm-tenants-api","path":"C:/r/a","branch":"acme-1111-x","ticket":"ACME-1111","hash":"1111111111aaaa","subject":"feat(ACME-1111): primero","authored":"2026-10-13T09:00:00-03:00"}
+{"ts":"2026-10-13T09:05:00-03:00","event":"commit","repo":"acm-tenants-api","path":"C:/r/a","branch":"acme-1111-x","ticket":"ACME-1111","hash":"2222222222bbbb","subject":"feat(ACME-1111): primero (amend)","authored":"2026-10-13T09:00:00-03:00"}
+{"ts":"2026-10-13T10:00:00-03:00","event":"commit","repo":"acmeco-mobile","path":"C:/r/b","branch":"acme-2222-y","ticket":"ACME-2222","hash":"3333333333cccc","subject":"fix: corrección de tildes ñandú 🚀","authored":"2026-10-13T08:30:00-03:00"}
+{"ts":"2026-10-13T10:10:00-03:00","event":"push","repo":"acmeco-mobile","hashes":["3333333333cccc","2222222222bbbb"]}
+{"ts":"2026-10-13T11:00:00-03:00","event":"commit","repo":"acmeco-mobile","hash":"4444444444dddd","subject":"Merge branch 'develop'","authored":"2026-10-13T11:00:00-03:00"}
+{"ts":"2026-10-13T23:30:00-03:00","event":"commit","repo":"r-medianoche","ticket":"acme-3333","hash":"5555555555eeee","subject":"tarde","authored":"2026-10-13T23:30:00-03:00"}
+{"ts":"2026-10-14T02:30:00Z","event":"commit","repo":"r-utc","ticket":"ACME-3333","hash":"6666666666ffff","subject":"en UTC, 23:30 local del 13"}
+{"ts":"2026-10-14T09:00:00-03:00","event":"commit","repo":"r-sin-ticket","hash":"7777777777","subject":"sin ticket","authored":"2026-10-14T09:00:00-03:00"}
+not json
+
+{"ts":"2026-10-14T09:10:00-03:00","event":"commit",
+null
+"loose"
+{"ts":"2026-10-14T09:20:00-03:00","event":"checkout","repo":"x"}
+{"ts":"2026-10-14T09:30:00-03:00","event":"commit","repo":"r-crlf","ticket":"ACME-4444","hash":"8888888888","subject":"crlf","authored":"2026-10-14T09:30:00-03:00"}
+{"ts":"2026-10-15T09:00:00-03:00","event":"commit","repo":"r-campos","hash":"9999999999","authored":"2026-10-15T09:00:00-03:00","extra":{"b":1,"a":[1,"x",null]}}
+{"ts":"{{TODAY}}T08:00:00","event":"commit","repo":"r-hoy","ticket":"ACME-5555","hash":"aaaaaaaaaa","subject":"de hoy","authored":"{{TODAY}}T08:00:00"}
+{"ts":"{{TODAY}}T09:00:00","event":"commit","repo":"r-hoy","ticket":"ACME-5555","hash":"bbbbbbbbbb","subject":"Merge pull request #1","authored":"{{TODAY}}T09:00:00"}

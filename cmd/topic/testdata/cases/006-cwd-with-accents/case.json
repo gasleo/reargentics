@@ -1,0 +1,8 @@
+{
+  "name": "cwd with accents",
+  "args": [
+    "x"
+  ],
+  "dir": "tilde",
+  "code": 0
+}

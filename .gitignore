@@ -1,0 +1,18 @@
+# Binarios: se compilan desde src/
+*.exe
+*.prev.exe
+# Datos de ejecución y personales
+memory/
+usage/ledger.jsonl
+usage/reporte.md
+*.log
+.orca-skill-backups/
+*.bak-*
+# Skills que instala y actualiza Orca (orca skills update)
+skills/orca-cli/
+skills/orca-computer-use/
+skills/orchestration/
+skills/computer-use
+
+# Salida de scripts/build.sh
+bin/

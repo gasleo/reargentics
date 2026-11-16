@@ -1,0 +1,10 @@
+{
+  "name": "--list after the topic",
+  "args": [
+    "ACME-1",
+    "--list",
+    "2"
+  ],
+  "dir": "",
+  "code": 0
+}

@@ -1,0 +1,8 @@
+{
+  "name": "prompt not string",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

@@ -1,0 +1,8 @@
+{
+  "name": "exactly 300",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

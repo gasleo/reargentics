@@ -1,0 +1,8 @@
+{
+  "name": "full --no-git",
+  "args": [
+    "--no-git"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

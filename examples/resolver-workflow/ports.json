@@ -1,0 +1,7 @@
+{
+  "tickets": { "kind": "manual", "ref": "the user pastes the ticket text and confirms any comment on the tracker" },
+  "vcs": { "kind": "command", "ref": "gh", "note": "branch, push and pull request only after an approval for that action" },
+  "deploy-gate": { "kind": "manual", "ref": "the user registers the change for deploy and confirms" },
+  "environments": { "kind": "manual", "ref": "the user checks the environment and reports the result" },
+  "knowledge": { "kind": "manual", "ref": "the user points to the product documentation when a step needs it" }
+}

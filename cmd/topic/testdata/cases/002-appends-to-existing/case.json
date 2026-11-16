@@ -1,0 +1,10 @@
+{
+  "name": "appends to existing",
+  "args": [
+    "ACME-1234",
+    "--note",
+    "x"
+  ],
+  "dir": "",
+  "code": 0
+}

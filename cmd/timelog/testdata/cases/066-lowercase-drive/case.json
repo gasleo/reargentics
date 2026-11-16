@@ -1,0 +1,8 @@
+{
+  "name": "lowercase drive",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT_LOWER}}\\plain"
+}

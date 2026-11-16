@@ -1,0 +1,9 @@
+{
+  "name": "full --topic demo",
+  "args": [
+    "--topic",
+    "demo"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

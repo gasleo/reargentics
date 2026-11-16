@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>resolver-view</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+<script src="https://unpkg.com/cytoscape-dagre@2.5.0/cytoscape-dagre.js"></script>
+</head>
+<body>
+<header>
+  <h1 id="titulo">resolver-view</h1>
+  <span id="foco" class="foco"></span>
+  <span class="spacer"></span>
+  <label class="recorrido">Path
+    <select id="recorrido"></select>
+  </label>
+  <a id="tickets" class="enlace" href="/ticket.html">Tickets</a>
+  <span id="conexion" class="badge" data-status="neutral">Connecting</span>
+  <button id="tema" class="ghost" title="Toggle theme">Theme</button>
+</header>
+<main>
+  <section class="izquierda">
+    <div id="error-modelo" class="aviso" hidden></div>
+    <div id="mapa"></div>
+    <div id="leyenda" class="leyenda"></div>
+    <article id="detalle" class="detalle"></article>
+  </section>
+  <aside class="chat">
+    <div id="mensajes" class="mensajes"></div>
+    <form id="form" class="entrada">
+      <textarea id="texto" rows="3" placeholder="Write to the session. Enter sends, Shift+Enter adds a new line."></textarea>
+      <button type="submit">Send</button>
+    </form>
+  </aside>
+</main>
+<script src="/markdown.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

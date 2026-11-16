@@ -1,0 +1,8 @@
+
+2026-10-13
+  08:30  ACME-2222    acmeco-mobile                33333333  ↑ fix: corrección de tildes ñandú 🚀
+  09:00  ACME-1111    acm-tenants-api              22222222  ↑ feat(ACME-1111): primero (amend)
+  23:30  acme-3333    r-medianoche                 55555555    tarde
+  02:30  ACME-3333    r-utc                        66666666    en UTC, 23:30 local del 13
+
+↑ = pushed

@@ -1,0 +1,95 @@
+[
+  {
+    "date": "2026-10-13",
+    "ticket": "ACME-2222",
+    "repo": "acmeco-mobile",
+    "path": "C:/r/b",
+    "branch": "acme-2222-y",
+    "hash": "3333333333cccc",
+    "subject": "fix: corrección de tildes ñandú 🚀",
+    "authored": "2026-10-13T08:30:00-03:00",
+    "pushed": true
+  },
+  {
+    "date": "2026-10-13",
+    "ticket": "ACME-1111",
+    "repo": "acm-tenants-api",
+    "path": "C:/r/a",
+    "branch": "acme-1111-x",
+    "hash": "2222222222bbbb",
+    "subject": "feat(ACME-1111): primero (amend)",
+    "authored": "2026-10-13T09:00:00-03:00",
+    "pushed": true
+  },
+  {
+    "date": "2026-10-13",
+    "ticket": "",
+    "repo": "acmeco-mobile",
+    "hash": "4444444444dddd",
+    "subject": "Merge branch 'develop'",
+    "authored": "2026-10-13T11:00:00-03:00",
+    "pushed": false
+  },
+  {
+    "date": "2026-10-13",
+    "ticket": "acme-3333",
+    "repo": "r-medianoche",
+    "hash": "5555555555eeee",
+    "subject": "tarde",
+    "authored": "2026-10-13T23:30:00-03:00",
+    "pushed": false
+  },
+  {
+    "date": "2026-10-13",
+    "ticket": "ACME-3333",
+    "repo": "r-utc",
+    "hash": "6666666666ffff",
+    "subject": "en UTC, 23:30 local del 13",
+    "authored": "2026-10-14T02:30:00Z",
+    "pushed": false
+  },
+  {
+    "date": "2026-10-14",
+    "ticket": "",
+    "repo": "r-sin-ticket",
+    "hash": "7777777777",
+    "subject": "sin ticket",
+    "authored": "2026-10-14T09:00:00-03:00",
+    "pushed": false
+  },
+  {
+    "date": "2026-10-14",
+    "ticket": "ACME-4444",
+    "repo": "r-crlf",
+    "hash": "8888888888",
+    "subject": "crlf",
+    "authored": "2026-10-14T09:30:00-03:00",
+    "pushed": false
+  },
+  {
+    "date": "2026-10-15",
+    "ticket": "",
+    "repo": "r-campos",
+    "hash": "9999999999",
+    "authored": "2026-10-15T09:00:00-03:00",
+    "pushed": false
+  },
+  {
+    "date": "{{TODAY}}",
+    "ticket": "ACME-5555",
+    "repo": "r-hoy",
+    "hash": "aaaaaaaaaa",
+    "subject": "de hoy",
+    "authored": "{{TODAY}}T08:00:00",
+    "pushed": false
+  },
+  {
+    "date": "{{TODAY}}",
+    "ticket": "ACME-5555",
+    "repo": "r-hoy",
+    "hash": "bbbbbbbbbb",
+    "subject": "Merge pull request #1",
+    "authored": "{{TODAY}}T09:00:00",
+    "pushed": false
+  }
+]

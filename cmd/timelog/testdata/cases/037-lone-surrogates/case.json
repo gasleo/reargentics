@@ -1,0 +1,8 @@
+{
+  "name": "lone surrogates",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

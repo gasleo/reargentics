@@ -1,0 +1,8 @@
+{
+  "name": "cwd with trailing slash",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

@@ -1,0 +1,6 @@
+{
+  "binaries": [
+    { "name": "git", "blocking": true, "hint": "install git" },
+    { "name": "gh", "blocking": false, "blockingFor": ["04"], "hint": "install the GitHub CLI and run gh auth login" }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "raw unicode",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

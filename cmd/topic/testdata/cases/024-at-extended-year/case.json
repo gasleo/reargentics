@@ -1,0 +1,10 @@
+{
+  "name": "--at extended year",
+  "args": [
+    "ACME-1",
+    "--at",
+    "+002026-11-10"
+  ],
+  "dir": "",
+  "code": 0
+}

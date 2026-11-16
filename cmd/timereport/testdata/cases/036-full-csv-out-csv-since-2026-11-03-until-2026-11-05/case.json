@@ -1,0 +1,13 @@
+{
+  "name": "full --csv out.csv --since 2026-11-03 --until 2026-11-05",
+  "args": [
+    "--csv",
+    "out.csv",
+    "--since",
+    "2026-11-03",
+    "--until",
+    "2026-11-05"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

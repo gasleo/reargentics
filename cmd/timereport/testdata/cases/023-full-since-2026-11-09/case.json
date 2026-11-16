@@ -1,0 +1,9 @@
+{
+  "name": "full --since 2026-11-09",
+  "args": [
+    "--since",
+    "2026-11-09"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

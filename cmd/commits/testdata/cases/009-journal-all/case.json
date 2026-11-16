@@ -1,0 +1,8 @@
+{
+  "name": "journal --all",
+  "args": [
+    "--all"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

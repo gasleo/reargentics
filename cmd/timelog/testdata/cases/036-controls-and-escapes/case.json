@@ -1,0 +1,8 @@
+{
+  "name": "controls and escapes",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

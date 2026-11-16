@@ -1,0 +1,16 @@
+{
+  "tiers": ["frontier", "balanced", "fast"],
+  "models": [
+    { "match": "claude-opus", "tier": "frontier" },
+    { "match": "claude-sonnet", "tier": "balanced" },
+    { "match": "claude-haiku", "tier": "fast" },
+    { "match": "gpt-6-astra", "tier": "frontier" },
+    { "match": "-sol", "tier": "balanced" },
+    { "match": "-terra", "tier": "balanced" },
+    { "match": "-luna", "tier": "fast" },
+    { "match": "gpt-reserve", "tier": "fast" },
+    { "match": "gemini-4-argon", "tier": "frontier" },
+    { "match": "flash", "tier": "fast" }
+  ],
+  "prices": {}
+}

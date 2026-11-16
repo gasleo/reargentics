@@ -1,0 +1,8 @@
+{
+  "name": "repo wt-rooted",
+  "args": [
+    "--event",
+    "Stop"
+  ],
+  "dir": ""
+}

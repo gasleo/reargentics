@@ -1,0 +1,10 @@
+{
+  "name": "full --topic no-such --by-day",
+  "args": [
+    "--topic",
+    "no-such",
+    "--by-day"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

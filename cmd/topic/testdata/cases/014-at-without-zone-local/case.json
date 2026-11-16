@@ -1,0 +1,10 @@
+{
+  "name": "--at without zone (local)",
+  "args": [
+    "ACME-1",
+    "--at",
+    "2026-11-10T09:30"
+  ],
+  "dir": "",
+  "code": 0
+}

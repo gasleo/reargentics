@@ -1,0 +1,8 @@
+{
+  "name": "key with uppercase",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

@@ -1,0 +1,9 @@
+{
+  "name": "full --topic ÑANDÚ",
+  "args": [
+    "--topic",
+    "ÑANDÚ"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

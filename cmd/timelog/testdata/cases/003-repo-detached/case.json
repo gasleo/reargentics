@@ -1,0 +1,8 @@
+{
+  "name": "repo detached",
+  "args": [
+    "--event",
+    "Stop"
+  ],
+  "dir": ""
+}

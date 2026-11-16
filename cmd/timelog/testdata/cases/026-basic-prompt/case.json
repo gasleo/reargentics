@@ -1,0 +1,8 @@
+{
+  "name": "basic prompt",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

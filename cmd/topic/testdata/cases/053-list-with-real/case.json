@@ -1,0 +1,8 @@
+{
+  "name": "--list with real",
+  "args": [
+    "--list"
+  ],
+  "dir": "",
+  "code": 0
+}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>resolver-view · ticket</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/ticket.css">
+</head>
+<body>
+<header>
+  <h1>resolver-view · ticket</h1>
+  <select id="ticket" aria-label="Ticket"></select>
+  <span id="resumen" class="resumen"></span>
+  <span class="spacer"></span>
+  <a id="volver" class="enlace" href="/">Workflow map</a>
+  <span id="actualizado" class="actualizado"></span>
+  <button id="tema" class="ghost" title="Toggle theme">Theme</button>
+</header>
+<div id="error" class="aviso" hidden></div>
+<nav id="stepper" class="stepper" aria-label="Steps of the path"></nav>
+<section id="linea" class="linea" aria-label="Run timeline" hidden></section>
+<main class="panel">
+  <section id="detalle" class="detalle-paso"></section>
+  <aside class="lateral">
+    <div id="ahora" class="tarjeta"></div>
+    <div id="journal" class="tarjeta"></div>
+    <div id="acciones" class="tarjeta"></div>
+    <div id="ruteo" class="tarjeta"></div>
+    <div id="avisos" class="tarjeta"></div>
+  </aside>
+</main>
+<script src="/ticket.js"></script>
+</body>
+</html>

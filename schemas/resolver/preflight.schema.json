@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resolver preflight",
+  "description": "What the environment needs before a run. A check that fails and is blocking stops the run; a non-blocking one is a warning. A check with steps runs only while one of those steps is pending, and blockingFor makes it blocking only in that case.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "binaries": { "type": "array", "items": { "$ref": "#/$defs/binary" } },
+    "env": { "type": "array", "items": { "$ref": "#/$defs/env" } },
+    "mcp": { "type": "array", "items": { "$ref": "#/$defs/mcp" } },
+    "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+    "commands": { "type": "array", "items": { "$ref": "#/$defs/command" } },
+    "repos": { "type": "array", "items": { "$ref": "#/$defs/repos" } }
+  },
+  "$defs": {
+    "binary": {
+      "type": "object",
+      "required": ["name", "blocking", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "blocking": { "type": "boolean" },
+        "hint": { "type": "string", "description": "What to do when it is missing." },
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "blockingFor": { "type": "array", "items": { "type": "string" } },
+        "reject": { "type": "string", "description": "Regular expression for found paths that do not count (for example a store alias)." },
+        "versionArg": { "type": "string", "description": "Argument that must run successfully on the real binary, for example --version." }
+      }
+    },
+    "env": {
+      "type": "object",
+      "required": ["name", "blocking", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "file": { "type": "string", "description": "Env file where the key must have a non-empty value; without it, the process environment. Values are never printed." },
+        "blocking": { "type": "boolean" },
+        "hint": { "type": "string" },
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "blockingFor": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "mcp": {
+      "type": "object",
+      "required": ["name", "path", "blocking", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "description": "Built entry point of the server that must exist." },
+        "blocking": { "type": "boolean" },
+        "hint": { "type": "string" },
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "blockingFor": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["path", "blocking", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "nonEmpty": { "type": "boolean" },
+        "blocking": { "type": "boolean" },
+        "hint": { "type": "string" },
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "blockingFor": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "command": {
+      "type": "object",
+      "required": ["id", "run", "blocking", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "run": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Program and arguments; it passes when it exits 0 and, if expect is set, the output matches." },
+        "stdin": { "type": "string" },
+        "expect": { "type": "string", "description": "Regular expression the output must match (multiline). Output is never printed." },
+        "blocking": { "type": "boolean" },
+        "hint": { "type": "string" },
+        "requires": { "type": "string", "description": "Name of a binaries entry that must be present for this command to run." },
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "blockingFor": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "repos": {
+      "type": "object",
+      "required": ["from", "blocking", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string", "description": "Path in the intake contract that lists the local repos, for example artifact.repos[].local." },
+        "managers": { "type": "object", "description": "Lockfile name to the package manager binary that must exist.", "additionalProperties": { "type": "string" } },
+        "blocking": { "type": "boolean" },
+        "hint": { "type": "string" }
+      }
+    }
+  }
+}

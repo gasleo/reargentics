@@ -1,0 +1,8 @@
+{
+  "name": "session number",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

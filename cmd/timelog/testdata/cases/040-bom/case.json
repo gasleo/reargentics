@@ -1,0 +1,8 @@
+{
+  "name": "bom",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT}}\\plain\\sub"
+}

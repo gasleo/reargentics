@@ -1,0 +1,8 @@
+{
+  "name": "invalid utf8",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

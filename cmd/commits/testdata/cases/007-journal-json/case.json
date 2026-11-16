@@ -1,0 +1,8 @@
+{
+  "name": "journal --json",
+  "args": [
+    "--json"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

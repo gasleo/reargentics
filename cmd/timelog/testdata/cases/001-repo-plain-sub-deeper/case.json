@@ -1,0 +1,8 @@
+{
+  "name": "repo plain/sub/deeper",
+  "args": [
+    "--event",
+    "Stop"
+  ],
+  "dir": ""
+}

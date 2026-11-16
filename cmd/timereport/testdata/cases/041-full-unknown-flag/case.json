@@ -1,0 +1,8 @@
+{
+  "name": "full --unknown-flag",
+  "args": [
+    "--unknown-flag"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

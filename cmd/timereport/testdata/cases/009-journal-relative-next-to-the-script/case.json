@@ -1,0 +1,6 @@
+{
+  "name": "journal relative (next to the script)",
+  "args": null,
+  "journalEnv": "no-such.jsonl",
+  "code": 0
+}

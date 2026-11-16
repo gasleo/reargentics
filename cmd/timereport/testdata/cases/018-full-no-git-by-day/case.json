@@ -1,0 +1,9 @@
+{
+  "name": "full --no-git --by-day",
+  "args": [
+    "--no-git",
+    "--by-day"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

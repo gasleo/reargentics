@@ -1,0 +1,13 @@
+{
+  "title": "Resolving a requirement (example)",
+  "steps": [
+    { "id": "00", "slug": "intake", "name": "Intake", "applies": "always", "agent": "researcher", "model": "sonnet", "gates": ["scope"] },
+    { "id": "01", "slug": "plan", "name": "Plan", "applies": "always", "agent": "worker", "gates": ["plan"] },
+    { "id": "02", "slug": "implement", "name": "Implement", "applies": "when there is code to change", "agent": "worker" },
+    { "id": "03", "slug": "review", "name": "Review", "applies": "always", "agent": "explorer" },
+    { "id": "04", "slug": "pull-request", "name": "Pull request", "applies": "when there is code to change", "agent": "worker" },
+    { "id": "05", "slug": "close", "name": "Close", "applies": "always", "agent": "researcher" }
+  ],
+  "paths": [["00", "01", "02", "03", "04", "05"], ["00", "05"]],
+  "heavy": ["02"]
+}

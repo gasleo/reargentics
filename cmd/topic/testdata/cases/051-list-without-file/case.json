@@ -1,0 +1,8 @@
+{
+  "name": "--list without file",
+  "args": [
+    "--list"
+  ],
+  "dir": "",
+  "code": 0
+}

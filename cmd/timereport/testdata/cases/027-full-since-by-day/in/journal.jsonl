@@ -1,0 +1,8 @@
+{"ts":"2026-11-08T10:00:00-03:00","event":"commit","repo":"r1","ticket":"DEMO-1111","hash":"aaa","subject":"x"}
+{"ts":"2026-11-08T10:20:00-03:00","event":"commit","repo":"r1","ticket":"DEMO-2222","hash":"bbb","subject":"y"}
+{"ts":"2026-11-08T10:25:00-03:00","event":"push","repo":"r1","hashes":["aaa","bbb"]}
+{"ts":"2026-11-08T11:30:00-03:00","event":"commit","repo":"r2","hash":"ccc","subject":"sin ticket"}
+{"ts":"2026-11-08T11:40:00-03:00","event":"checkout","repo":"r2"}
+{"ts":"2026-11-02T08:20:00","event":"commit","repo":"r3","ticket":"DEMO-3333","hash":"ddd"}
+broken line {
+{"ts":"2026-11-08T11:45:00-03:00","event":"commit","repo":"r2","ticket":"DEMO-ñ","hash":"eee"}

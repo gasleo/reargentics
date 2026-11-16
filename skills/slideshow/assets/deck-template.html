@@ -1,0 +1,363 @@
+<title>__DECK_TITLE__</title>
+
+<!-- Only external host the Artifact CSP allows: the stylesheet comes from fonts.googleapis.com
+     and the font files from fonts.gstatic.com. Any other CDN is blocked silently.
+     If it fails, the system fallback stacks hold the text and the icons hide by themselves. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@40,400,1,0&amp;display=swap">
+
+<style>
+  /* ---- Neutral default palette (light mode by default). Dark redefines only the tokens. ---- */
+  :root {
+    --bg: #f4f5f7;
+    --bg-raised: #ffffff;
+    --ink: #111318;
+    --ink-soft: #374151;
+    --ink-faint: #6b7280;
+    --rule: #e6e7eb;
+    --accent: #2563EB;          /* neutral blue; change for the deck's own identity */
+    --accent-dark: #1D4ED8;
+    --accent-soft: #DBEAFE;
+    --ok: #166534;
+    --shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
+    /* Semantic states (process blue, success green, error red, warning amber, neutral gray). They coexist with --accent. */
+    --status-process: #2563EB;
+    --status-success: #16A34A;
+    --status-error:   #DC2626;
+    --status-warning: #D97706;
+    --status-neutral: #6B7280;
+    --priority-high:  #7C3AED;
+    --font-sans:    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-heading: "Inter", -apple-system, "Segoe UI", sans-serif;
+    --font-mono:    ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  }
+  :root[data-theme="dark"] {
+    --bg: #16161a;
+    --bg-raised: #1e1e23;
+    --ink: #f0efeb;
+    --ink-soft: #b0aea6;
+    --ink-faint: #77756e;
+    --rule: #33333a;
+    --accent: #60A5FA;
+    --accent-dark: #2563EB;
+    --accent-soft: #1E3A8A;
+    --ok: #6fc79b;
+    --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+    --status-process: #60A5FA;
+    --status-success: #4ADE80;
+    --status-error:   #F87171;
+    --status-warning: #FBBF24;
+    --status-neutral: #9CA3AF;
+    --priority-high:  #A78BFA;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Stage ---- */
+  .deck { position: relative; }
+  .slide {
+    display: none;
+    min-height: 100svh;
+    padding: clamp(28px, 5vw, 72px) clamp(20px, 6vw, 88px) 96px;
+    max-width: 1100px;
+    margin: 0 auto;
+    animation: slide-in .28s ease both;
+  }
+  .slide.is-active { display: block; }
+  @keyframes slide-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .slide { animation: none; } }
+
+  /* Title slide variant: centered, oversized */
+  .slide[data-layout="title"] { place-content: center; }
+  .slide[data-layout="title"].is-active { display: grid; }
+  .slide[data-layout="title"] h1 { font-size: clamp(38px, 7vw, 76px); }
+
+  /* ---- Typography ---- */
+  h1, h2, h3 { font-family: var(--font-heading); font-weight: 600; letter-spacing: -.015em; line-height: 1.15; margin: 0 0 .5em; color: var(--ink); }
+  h1 { font-size: clamp(30px, 4.4vw, 48px); font-weight: 700; }
+  h2 { font-size: clamp(24px, 3.2vw, 34px); }
+  h3 { font-size: clamp(17px, 2vw, 21px); font-weight: 600; letter-spacing: 0; }
+  p, li { font-size: clamp(16px, 1.45vw, 19px); color: var(--ink-soft); max-width: 68ch; }
+  strong { color: var(--ink); font-weight: 650; }
+  .kicker { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: var(--accent); font-weight: 650; margin-bottom: .8em; }
+  .lead { font-size: clamp(18px, 1.9vw, 22px); color: var(--ink-soft); }
+  code { font-family: var(--font-mono); font-size: .9em; background: var(--accent-soft); color: var(--ink); padding: .12em .38em; border-radius: 4px; }
+  pre { background: var(--bg-raised); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; overflow-x: auto; }
+  pre code { background: none; padding: 0; font-size: 14px; line-height: 1.6; }
+
+  /* ---- Building blocks ---- */
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: clamp(18px, 3vw, 36px); align-items: start; }
+  .card { background: var(--bg-raised); border: 1px solid var(--rule); border-radius: 12px; padding: 20px 22px; box-shadow: var(--shadow); }
+  .card h3 { margin-bottom: .35em; }
+  .card p:last-child { margin-bottom: 0; }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 14px 18px; border-radius: 0 8px 8px 0; }
+  .callout p { color: var(--ink); margin: 0; }
+
+  /* State / severity. Color never goes alone: the badge's word is what informs. */
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px; vertical-align: middle;
+    font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+    padding: 3px 10px; border-radius: 999px;
+    border: 1px solid currentColor;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: var(--status-neutral);
+  }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+  .badge[data-status="process"] { color: var(--status-process); }
+  .badge[data-status="success"] { color: var(--status-success); }
+  .badge[data-status="error"]   { color: var(--status-error); }
+  .badge[data-status="warning"] { color: var(--status-warning); }
+  .badge[data-status="neutral"] { color: var(--status-neutral); }
+  /* Priority is a modifier: it overlays the state, it does not replace it. */
+  .badge[data-priority="high"] { color: var(--priority-high); }
+  .badge[data-priority="high"]::before { border-radius: 1px; transform: rotate(45deg); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--rule); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-faint); }
+  /* ---- Material Symbols icons. The icon name is the span's text. ---- */
+  .mi {
+    font-family: "Material Symbols Rounded";
+    font-weight: normal; font-style: normal; line-height: 1;
+    letter-spacing: normal; text-transform: none; white-space: nowrap;
+    word-wrap: normal; direction: ltr; display: inline-block;
+    -webkit-font-feature-settings: "liga"; -webkit-font-smoothing: antialiased;
+    font-variation-settings: "FILL" var(--mi-fill, 1), "wght" var(--mi-wght, 400), "GRAD" 0, "opsz" 40;
+    font-size: var(--mi-size, 1.25em);
+    color: var(--accent);
+    user-select: none;
+    /* Until the font is there, the ligature would show as the bare word ("settings"). */
+    visibility: hidden;
+  }
+  html.fonts-ready .mi { visibility: visible; }
+  html.no-icons .mi { display: none; }
+  .mi.thin { --mi-fill: 0; --mi-wght: 300; }
+  .mi.lg { --mi-size: 2.6em; }
+  .mi.xl { --mi-size: clamp(56px, 7vw, 104px); }
+  .mi[data-status="process"] { color: var(--status-process); }
+  .mi[data-status="success"] { color: var(--status-success); }
+  .mi[data-status="error"]   { color: var(--status-error); }
+  .mi[data-status="warning"] { color: var(--status-warning); }
+  .mi[data-status="neutral"] { color: var(--status-neutral); }
+
+  /* ---- Real screenshot of the product. The src goes as a data: URI or as an Artifact file. ---- */
+  .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; background: var(--bg-raised); }
+
+  .scroll-x { overflow-x: auto; }
+  svg { max-width: 100%; height: auto; }
+  figure { margin: 0; }
+  figcaption { font-size: 14px; color: var(--ink-faint); margin-top: .7em; }
+
+  /* ---- Interactive demo shell ---- */
+  .demo { background: var(--bg-raised); border: 1px solid var(--rule); border-radius: 14px; padding: 22px; box-shadow: var(--shadow); }
+  .demo-controls { display: flex; flex-wrap: wrap; gap: 18px 26px; align-items: center; margin-bottom: 18px; }
+  .ctrl { display: flex; flex-direction: column; gap: 6px; min-width: 170px; }
+  .ctrl label { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-faint); }
+  .ctrl output { font-family: var(--font-mono); font-size: 15px; color: var(--accent); }
+  input[type="range"] { accent-color: var(--accent); width: 100%; }
+  button {
+    font: inherit; font-size: 15px; font-weight: 600;
+    background: var(--ink); color: var(--bg);
+    border: none; border-radius: 8px; padding: 9px 16px; cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--rule); }
+  button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .readout { font-family: var(--font-mono); font-size: 14px; color: var(--ink-soft); }
+
+  /* ---- Step reveal (no blur: it triggered a "screen coming into focus" look that reads as generated) ---- */
+  .frag { opacity: 0; transform: translateY(4px); transition: opacity .22s ease, transform .22s ease; }
+  .frag.is-shown { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .frag { transition: none; transform: none; } }
+
+  /* ---- Chrome ---- */
+  .chrome {
+    position: fixed; inset: auto 0 0 0; z-index: 40;
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px clamp(14px, 4vw, 26px);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--rule);
+  }
+  .chrome button { background: transparent; color: var(--ink-soft); border: 1px solid var(--rule); padding: 5px 11px; font-size: 14px; border-radius: 7px; }
+  .chrome button:hover { color: var(--ink); border-color: var(--ink-faint); }
+  .counter { font-family: var(--font-mono); font-size: 13px; color: var(--ink-faint); margin-left: auto; }
+  .progress { position: fixed; top: 0; left: 0; height: 2px; background: var(--accent); z-index: 41; transition: width .25s ease; }
+
+  /* ---- Overview ---- */
+  .overview {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    background: color-mix(in srgb, var(--bg) 96%, transparent);
+    padding: clamp(24px, 5vw, 60px); overflow-y: auto;
+  }
+  .overview.is-open { display: block; }
+  .overview h2 { font-size: 20px; color: var(--ink-faint); font-family: var(--font-sans); text-transform: uppercase; letter-spacing: .09em; }
+  .overview ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .overview li button {
+    width: 100%; text-align: left; background: var(--bg-raised); color: var(--ink);
+    border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; font-weight: 500; font-size: 15px;
+  }
+  .overview li button:hover { border-color: var(--accent); }
+  .overview li button span { display: block; font-family: var(--font-mono); font-size: 12px; color: var(--ink-faint); margin-bottom: 4px; }
+
+  @media (max-width: 640px) {
+    .slide { padding-bottom: 88px; }
+    p, li { font-size: 16px; }
+  }
+</style>
+
+<div class="progress" id="progress"></div>
+
+<div class="deck" id="deck">
+
+  <!-- ============ SLIDES GO HERE ============ -->
+  <!-- Every slide needs data-title="..." - it feeds the overview index. -->
+
+  <section class="slide" data-layout="title" data-title="Cover">
+    <p class="kicker">__KICKER__</p>
+    <h1>__DECK_TITLE__</h1>
+    <p class="lead">__SUBTITLE__</p>
+  </section>
+
+  <section class="slide" data-title="Example">
+    <h2>A normal slide</h2>
+    <p class="lead">A single idea per slide. The text holds, it does not explain everything.</p>
+    <div class="cols">
+      <div class="card frag"><h3>Revealed first</h3><p>Elements with <code>class="frag"</code> appear one at a time on advance.</p></div>
+      <div class="card frag"><h3>Then this one</h3><p>It works to build a diagram in parts or to contrast before/after.</p></div>
+    </div>
+  </section>
+
+  <!-- ======================================== -->
+
+</div>
+
+<nav class="chrome">
+  <button id="btn-prev" aria-label="Previous">&larr;</button>
+  <button id="btn-next" aria-label="Next">&rarr;</button>
+  <button id="btn-overview" aria-label="Index">Index</button>
+  <span class="counter" id="counter"></span>
+</nav>
+
+<div class="overview" id="overview" role="dialog" aria-modal="true" aria-label="Slide index">
+  <h2>Index <span style="text-transform:none;letter-spacing:0;font-size:13px">&mdash; Esc to close</span></h2>
+  <ol id="overview-list"></ol>
+</div>
+
+<script>
+(function () {
+  const deck = document.getElementById('deck');
+  const slides = Array.from(deck.querySelectorAll('.slide'));
+  const counter = document.getElementById('counter');
+  const progress = document.getElementById('progress');
+  const overview = document.getElementById('overview');
+  const list = document.getElementById('overview-list');
+  let i = 0, step = 0;
+
+  const fragsOf = (n) => Array.from(slides[n].querySelectorAll('.frag'));
+
+  function render() {
+    slides.forEach((s, n) => s.classList.toggle('is-active', n === i));
+    fragsOf(i).forEach((f, n) => f.classList.toggle('is-shown', n < step));
+    counter.textContent = (i + 1) + ' / ' + slides.length;
+    progress.style.width = ((i + 1) / slides.length * 100) + '%';
+    const hash = '#' + (i + 1) + (step ? '.' + step : '');
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+    // Demos can listen for this to start, reset, or pause an animation off-stage.
+    slides[i].dispatchEvent(new CustomEvent('slide:enter', { detail: { step: step, steps: fragsOf(i).length } }));
+    // Overlays (maps, guided diagrams) listen to the step, not only the entry.
+    slides[i].dispatchEvent(new CustomEvent('slide:step', { detail: { step: step, steps: fragsOf(i).length } }));
+  }
+
+  function go(n, atEnd) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    step = atEnd ? fragsOf(i).length : 0;
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function next() {
+    if (step < fragsOf(i).length) { step++; render(); }
+    else if (i < slides.length - 1) { go(i + 1); }
+  }
+  function prev() {
+    if (step > 0) { step--; render(); }
+    else if (i > 0) { go(i - 1, true); }
+  }
+
+  document.getElementById('btn-next').onclick = next;
+  document.getElementById('btn-prev').onclick = prev;
+  document.getElementById('btn-overview').onclick = () => overview.classList.toggle('is-open');
+
+  slides.forEach((s, n) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.innerHTML = '<span>' + (n + 1) + '</span>';
+    b.appendChild(document.createTextNode(s.dataset.title || 'Slide ' + (n + 1)));
+    b.onclick = () => { overview.classList.remove('is-open'); go(n); };
+    li.appendChild(b);
+    list.appendChild(li);
+  });
+
+  // Typing in a demo control must not hijack the arrow keys.
+  const isEditing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+
+  document.addEventListener('keydown', (e) => {
+    if (isEditing(e.target) && e.key !== 'Escape') return;
+    switch (e.key) {
+      case 'ArrowRight': case 'PageDown': case ' ': e.preventDefault(); next(); break;
+      case 'ArrowLeft': case 'PageUp': e.preventDefault(); prev(); break;
+      case 'Home': e.preventDefault(); go(0); break;
+      case 'End': e.preventDefault(); go(slides.length - 1, true); break;
+      case 'Escape': overview.classList.remove('is-open'); break;
+      case 'o': case 'i': overview.classList.toggle('is-open'); break;
+    }
+  });
+
+  let x0 = null;
+  addEventListener('touchstart', (e) => { x0 = e.changedTouches[0].clientX; }, { passive: true });
+  addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 60) { dx < 0 ? next() : prev(); }
+  }, { passive: true });
+
+  // Icons appear only once the font has loaded; if it never arrives, they hide.
+  // They are decorative: better a missing icon than the word "settings" showing.
+  const root = document.documentElement;
+  const MI = '400 40px "Material Symbols Rounded"';
+  if (document.fonts && document.fonts.load) {
+    const settle = () => {
+      if (root.classList.contains('fonts-ready') || root.classList.contains('no-icons')) return;
+      root.classList.add(document.fonts.check(MI) ? 'fonts-ready' : 'no-icons');
+    };
+    document.fonts.load(MI).then(settle, () => root.classList.add('no-icons'));
+    setTimeout(settle, 3000);
+  } else {
+    root.classList.add('fonts-ready');
+  }
+
+  // Minimal surface for optional overlays (talk mode). The base deck does not use it.
+  window.deck = {
+    go: go, next: next, prev: prev,
+    slides: slides,
+    at: function () { return { index: i, step: step, steps: fragsOf(i).length }; },
+    countSteps: fragsOf
+  };
+
+  const parts = (location.hash.replace('#', '') || '1').split('.');
+  i = Math.max(0, Math.min(slides.length - 1, (parseInt(parts[0], 10) || 1) - 1));
+  // The raw step from the hash is kept: an overlay may add steps after this point,
+  // and by then render() has already rewritten the hash with the clamped value.
+  window.deck.requestedStep = parseInt(parts[1], 10) || 0;
+  step = Math.min(fragsOf(i).length, window.deck.requestedStep);
+  render();
+})();
+</script>

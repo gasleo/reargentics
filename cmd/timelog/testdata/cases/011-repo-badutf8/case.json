@@ -1,0 +1,8 @@
+{
+  "name": "repo badutf8",
+  "args": [
+    "--event",
+    "Stop"
+  ],
+  "dir": ""
+}

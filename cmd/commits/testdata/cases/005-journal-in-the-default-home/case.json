@@ -1,0 +1,8 @@
+{
+  "name": "journal in the default home",
+  "args": [
+    "--all"
+  ],
+  "journalEnv": "",
+  "code": 0
+}

@@ -1,0 +1,10 @@
+{
+  "name": "controls",
+  "args": [
+    "a\tb",
+    "--note",
+    "linea1\nlinea2\r\u0001\u2028"
+  ],
+  "dir": "",
+  "code": 0
+}

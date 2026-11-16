@@ -1,0 +1,45 @@
+{"ts":"2026-11-02T07:30:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T07:50:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T08:05:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T08:15:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T08:44:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T09:14:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T09:45:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T09:55:30","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T10:20:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-02T10:35:12.345","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T09:10:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T09:25:00","event":"Stop","session":"s"}
+{"ts":"2026-11-03T12:10:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T12:25:00","event":"Stop","session":"s"}
+{"ts":"2026-11-03T13:10:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T13:25:00","event":"Stop","session":"s"}
+{"ts":"2026-11-03T14:10:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T14:25:00","event":"Stop","session":"s"}
+{"ts":"2026-11-03T15:10:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T15:25:00","event":"Stop","session":"s"}
+{"ts":"2026-11-03T16:10:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T16:25:00","event":"Stop","session":"s"}
+{"ts":"2026-11-03T17:10:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-03T17:25:00","event":"Stop","session":"s"}
+{"ts":"2026-11-04T23:50:00","event":"UserPromptSubmit","session":"s"}
+{"ts":"2026-11-05T00:10:00","event":"Stop","session":"s"}
+{"ts":"2026-11-05T00:20:00","event":"Stop","session":"s"}
+{"ts":"2026-11-06T09:00:00","event":"Stop","session":"s"}
+{"ts":"2026-11-06T10:00:00","event":"UserPromptSubmit","prompt":"  <task-notification> listo"}
+{"ts":"2026-11-06T14:00:00","event":"Stop","session":"s"}
+{"ts":"2026-11-06T17:00:00","event":"UserPromptSubmit","prompt":"<task-notification>"}
+{"ts":"2026-11-07T12:00:00.000Z","event":"Stop"}
+{"ts":"2026-11-07T09:10:00-03:00","event":"Stop"}
+not json
+
+{"ts":"2026-11-07T09:20:00",
+null
+0
+"loose"
+[1,2]
+{"event":"no ts"}
+{"ts":"yesterday","event":"x"}
+{"ts":"2026-11-07T09:25:00","event":"Stop"} garbage
+{"ts":"2026-11-07T09:30:00","event":"Stop"}
+{"ts":"2026-11-07T09:35:00","event":"badÿutf8"}

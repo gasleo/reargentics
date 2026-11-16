@@ -1,0 +1,8 @@
+{
+  "name": "full --by-day",
+  "args": [
+    "--by-day"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

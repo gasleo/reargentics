@@ -1,0 +1,10 @@
+{
+  "name": "journal --all --merges --json",
+  "args": [
+    "--all",
+    "--merges",
+    "--json"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

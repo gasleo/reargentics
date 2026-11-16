@@ -1,0 +1,8 @@
+{
+  "name": "cwd with slashes",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

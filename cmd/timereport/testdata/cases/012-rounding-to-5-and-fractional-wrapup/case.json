@@ -1,0 +1,8 @@
+{
+  "name": "rounding to 5 and fractional wrapup",
+  "args": [
+    "--by-day"
+  ],
+  "journalEnv": "",
+  "code": 0
+}

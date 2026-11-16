@@ -1,0 +1,8 @@
+{
+  "name": "repo tabs",
+  "args": [
+    "--event",
+    "Stop"
+  ],
+  "dir": ""
+}

@@ -1,0 +1,11 @@
+[
+  {
+    "date": "{{TODAY}}",
+    "ticket": "ACME-5555",
+    "repo": "r-hoy",
+    "hash": "aaaaaaaaaa",
+    "subject": "de hoy",
+    "authored": "{{TODAY}}T08:00:00",
+    "pushed": false
+  }
+]

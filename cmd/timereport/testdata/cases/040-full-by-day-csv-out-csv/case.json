@@ -1,0 +1,10 @@
+{
+  "name": "full --by-day --csv out.csv",
+  "args": [
+    "--by-day",
+    "--csv",
+    "out.csv"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

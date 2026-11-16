@@ -1,0 +1,191 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/timelog.exe --event SessionStart",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/learning.exe hint",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/memory-context.exe",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/timelog.exe --event UserPromptSubmit",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Glob|Grep|shell|local_shell|exec_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/bash-guard.exe",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/journal.exe hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/journal.exe hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/journal.exe hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/timelog.exe --event Stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/timelog.exe --event SessionEnd",
+            "timeout": 3
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/journal.exe hook",
+            "timeout": 3
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/learning.exe capture",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  },
+  "antigravity": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "{{reargentics}}/bin/agy-hook.exe SessionStart -- {{reargentics}}/bin/timelog.exe --event SessionStart",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "{{reargentics}}/bin/agy-hook.exe SessionStart -- {{reargentics}}/bin/learning.exe hint",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "{{reargentics}}/bin/agy-hook.exe SessionStart -- {{reargentics}}/bin/memory-context.exe",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "{{reargentics}}/bin/agy-hook.exe UserPromptSubmit --first -- {{reargentics}}/bin/timelog.exe --event UserPromptSubmit",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/agy-hook.exe PreToolUse -- {{reargentics}}/bin/bash-guard.exe",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/agy-hook.exe PostToolUseFailure --if-error -- {{reargentics}}/bin/journal.exe hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "{{reargentics}}/bin/agy-hook.exe Stop -- {{reargentics}}/bin/timelog.exe --event Stop",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "{{reargentics}}/bin/agy-hook.exe SessionEnd -- {{reargentics}}/bin/learning.exe capture",
+        "timeout": 10
+      }
+    ]
+  }
+}

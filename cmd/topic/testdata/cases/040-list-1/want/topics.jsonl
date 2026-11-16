@@ -1,0 +1,14 @@
+{"ts":"2026-11-01T10:00:00.000Z","topic":"uno","cwd":"C:\\x"}
+{"ts":"2026-11-02T10:00:00.000Z","topic":"dos","note":"con nota Ã±","cwd":"C:\\x"}
+no es json
+
+{"ts":"2026-11-03T10:00:00.000Z","topic":"tres","note":"","cwd":"C:\\x"}
+null
+0
+"string suelto"
+{"ts":5,"topic":null,"note":1e-7}
+{"ts":[1,null,"a"],"topic":{"a":1},"note":true}
+{"ts":"2026-11-04T10:00:00.000Z","topic":"\u00e9 \ud83d\ude80 \"q\"","note":"x\ny"} basura
+{"ts":"2026-11-05T10:00:00.000Z","topic":"cinco","note":"\"comillas\" y \\"}
+{"ts":"2026-11-06T10:00:00.000Z","topic":"badÿutf8"}
+{"ts":1e21,"topic":123.5,"note":0}

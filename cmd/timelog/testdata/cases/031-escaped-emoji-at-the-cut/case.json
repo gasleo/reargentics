@@ -1,0 +1,8 @@
+{
+  "name": "escaped emoji at the cut",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

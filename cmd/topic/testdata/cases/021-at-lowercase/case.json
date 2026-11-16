@@ -1,0 +1,10 @@
+{
+  "name": "--at lowercase",
+  "args": [
+    "ACME-1",
+    "--at",
+    "2026-11-10t10:00z"
+  ],
+  "dir": "",
+  "code": 0
+}

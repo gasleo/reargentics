@@ -1,0 +1,9 @@
+{
+  "name": "journal --all --unknown-flag",
+  "args": [
+    "--all",
+    "--unknown-flag"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

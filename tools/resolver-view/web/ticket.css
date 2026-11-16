@@ -1,0 +1,86 @@
+/* Ticket panel: stepper on top, step detail on the left, what matters now on the right. */
+body { min-height: 100%; }
+.resumen { display: flex; gap: 8px; align-items: center; color: var(--ink-soft); }
+.actualizado { color: var(--ink-faint); font-size: 12px; }
+
+
+.stepper { display: flex; gap: 6px; padding: 12px 16px; overflow-x: auto; border-bottom: 1px solid var(--rule); background: var(--bg-raised); }
+.paso { flex: 1 0 92px; max-width: 150px; text-align: left; background: var(--bg); color: var(--ink); border: 1px solid var(--rule); border-top: 4px solid var(--tone); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
+.paso .num { font: 600 12px var(--font-mono); color: var(--ink-soft); }
+.paso .nom { font-size: 12px; line-height: 1.25; }
+.paso .est { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--tone); }
+.paso[data-aplica="false"] { opacity: .5; border-style: dashed; border-top-style: solid; }
+.paso[data-actual] { box-shadow: 0 0 0 2px var(--tone); }
+.paso[aria-current="true"] { background: var(--accent-soft); }
+[data-tone="success"] { --tone: var(--status-success); }
+[data-tone="process"] { --tone: var(--status-process); }
+[data-tone="warning"] { --tone: var(--status-warning); }
+[data-tone="error"] { --tone: var(--status-error); }
+[data-tone="neutral"] { --tone: var(--status-neutral); }
+
+.panel { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; }
+.detalle-paso { background: var(--bg-raised); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 18px 22px; min-width: 0; }
+.detalle-paso h2 { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.detalle-paso h3 { font-size: 12px; margin: 20px 0 8px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em; }
+.sub { color: var(--ink-soft); margin: 0 0 8px; }
+.meta { color: var(--ink-faint); font-size: 12px; }
+
+.lateral { display: flex; flex-direction: column; gap: 12px; }
+.tarjeta { background: var(--bg-raised); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; }
+.tarjeta:empty { display: none; }
+.tarjeta h3 { font-size: 12px; margin: 0 0 8px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em; }
+.tarjeta ul { margin: 0; padding-left: 18px; }
+.tarjeta li { margin: 3px 0; }
+.ahora-titulo { font-size: 15px; font-weight: 650; margin: 2px 0 6px; }
+
+.kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; }
+.kpi { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 12px; min-width: 120px; }
+.kpi .v { font: 650 18px var(--font-mono); }
+.kpi .l { font-size: 11px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .05em; }
+
+/* Confidence bar with the threshold mark. */
+.conf { display: flex; align-items: center; gap: 8px; min-width: 150px; }
+.conf .barra { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--rule); }
+.conf .relleno { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--tone); }
+.conf .umbral { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.conf .num { font: 12px var(--font-mono); width: 34px; text-align: right; }
+
+.tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.tag { font-size: 10.5px; border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; color: var(--ink-soft); white-space: nowrap; }
+.texto-preg { color: var(--ink-soft); font-size: 12.5px; }
+.decide { color: var(--ink-faint); font-size: 12px; }
+
+.entidad { border: 1px solid var(--rule); border-left: 4px solid var(--tone); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
+.entidad h4 { margin: 0 0 6px; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.accion { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--rule); }
+.accion:last-child { border-bottom: 0; }
+.accion .quien { color: var(--ink-faint); font-size: 12px; }
+
+dl.arbol { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+dl.arbol dt { color: var(--ink-soft); font-weight: 600; font-size: 12.5px; }
+dl.arbol dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+dl.arbol ul { margin: 0; padding-left: 18px; }
+.vacio { color: var(--ink-faint); font-style: italic; }
+
+@media (max-width: 1000px) { .panel { grid-template-columns: 1fr; } }
+
+/* Journal timeline: one row per step; long pauses are compressed. */
+.linea { margin: 16px 16px 0; background: var(--bg-raised); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; }
+.linea h3 { font-size: 12px; margin: 0 0 8px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.linea h3 .meta { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.linea svg { display: block; width: 100%; overflow: visible; font: 11px var(--font-sans, system-ui); }
+.linea .fila-et { fill: var(--ink); cursor: pointer; }
+.linea .fila-et:hover { text-decoration: underline; }
+.linea .fila-sel { fill: var(--accent-soft); }
+.linea .guia { stroke: var(--rule); }
+.linea .tramo, .linea .agente, .linea .espera, .linea .bloqueo, .linea .sesion { fill: var(--tone); }
+.linea .agente { opacity: .55; }
+.linea .espera { fill: url(#rayado); stroke: var(--status-warning); stroke-width: 1; }
+.linea .tramo[data-abierto] { stroke: var(--tone); stroke-width: 2; fill-opacity: .35; }
+.linea .falla { fill: var(--status-error); stroke: var(--bg-raised); stroke-width: 1; }
+.linea .falla[data-repetido] { stroke: var(--ink); stroke-width: 1.5; }
+.linea .pausa { stroke: var(--ink-faint); stroke-dasharray: 3 3; }
+.linea .eje { fill: var(--ink-faint); }
+.linea .leyenda { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.paso .jr { font-size: 10px; color: var(--status-process); font-weight: 650; }

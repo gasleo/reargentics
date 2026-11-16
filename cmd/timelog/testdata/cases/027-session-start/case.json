@@ -1,0 +1,8 @@
+{
+  "name": "session start",
+  "args": [
+    "--event",
+    "SessionStart"
+  ],
+  "dir": ""
+}

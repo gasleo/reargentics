@@ -1,0 +1,12 @@
+{
+  "name": "--note repeated",
+  "args": [
+    "x",
+    "--note",
+    "uno",
+    "--note",
+    "dos"
+  ],
+  "dir": "",
+  "code": 0
+}

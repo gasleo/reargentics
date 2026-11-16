@@ -1,0 +1,10 @@
+{
+  "name": "journal --repo MOBILE --all",
+  "args": [
+    "--repo",
+    "MOBILE",
+    "--all"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

@@ -1,0 +1,8 @@
+{
+  "name": "string",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT}}\\plain"
+}

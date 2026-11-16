@@ -1,0 +1,12 @@
+{
+  "name": "full --since 2026-11-03 --until 2026-11-03 --by-day",
+  "args": [
+    "--since",
+    "2026-11-03",
+    "--until",
+    "2026-11-03",
+    "--by-day"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

@@ -1,0 +1,8 @@
+{
+  "name": "invalid json",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT}}\\detached"
+}

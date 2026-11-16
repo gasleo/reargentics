@@ -1,0 +1,9 @@
+{
+  "name": "full --csv out.csv",
+  "args": [
+    "--csv",
+    "out.csv"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

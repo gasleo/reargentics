@@ -1,0 +1,10 @@
+{
+  "name": "journal --ticket ACME-9999 --all",
+  "args": [
+    "--ticket",
+    "ACME-9999",
+    "--all"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

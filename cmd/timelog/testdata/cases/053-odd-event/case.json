@@ -1,0 +1,11 @@
+{
+  "name": "odd event",
+  "args": [
+    "x",
+    "--event",
+    "Ev\"ñ\\x",
+    "--event",
+    "Otro"
+  ],
+  "dir": ""
+}

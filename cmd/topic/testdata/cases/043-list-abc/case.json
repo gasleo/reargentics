@@ -1,0 +1,9 @@
+{
+  "name": "--list abc",
+  "args": [
+    "--list",
+    "abc"
+  ],
+  "dir": "",
+  "code": 0
+}

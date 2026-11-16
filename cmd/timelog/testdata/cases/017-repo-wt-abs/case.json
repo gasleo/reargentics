@@ -1,0 +1,8 @@
+{
+  "name": "repo wt-abs",
+  "args": [
+    "--event",
+    "Stop"
+  ],
+  "dir": ""
+}

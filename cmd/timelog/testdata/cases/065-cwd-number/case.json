@@ -1,0 +1,8 @@
+{
+  "name": "cwd number",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT}}\\plain"
+}

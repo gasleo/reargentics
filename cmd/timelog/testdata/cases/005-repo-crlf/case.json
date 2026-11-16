@@ -1,0 +1,8 @@
+{
+  "name": "repo crlf",
+  "args": [
+    "--event",
+    "Stop"
+  ],
+  "dir": ""
+}

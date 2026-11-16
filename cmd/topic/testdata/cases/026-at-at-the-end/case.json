@@ -1,0 +1,9 @@
+{
+  "name": "--at at the end",
+  "args": [
+    "ACME-1",
+    "--at"
+  ],
+  "dir": "",
+  "code": 0
+}

@@ -1,0 +1,9 @@
+{
+  "name": "flag only",
+  "args": [
+    "--note",
+    "x"
+  ],
+  "dir": "",
+  "code": 1
+}

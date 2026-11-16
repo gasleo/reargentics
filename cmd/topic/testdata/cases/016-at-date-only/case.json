@@ -1,0 +1,10 @@
+{
+  "name": "--at date only",
+  "args": [
+    "ACME-1",
+    "--at",
+    "2026-11-10"
+  ],
+  "dir": "",
+  "code": 0
+}

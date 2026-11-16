@@ -1,0 +1,8 @@
+{
+  "name": "empty by-day",
+  "args": [
+    "--by-day"
+  ],
+  "journalEnv": "",
+  "code": 0
+}

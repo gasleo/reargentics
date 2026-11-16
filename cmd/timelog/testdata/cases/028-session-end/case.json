@@ -1,0 +1,8 @@
+{
+  "name": "session end",
+  "args": [
+    "--event",
+    "SessionEnd"
+  ],
+  "dir": ""
+}

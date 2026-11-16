@@ -1,0 +1,8 @@
+{
+  "name": "cwd absent",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT}}\\plain\\sub\\deeper"
+}

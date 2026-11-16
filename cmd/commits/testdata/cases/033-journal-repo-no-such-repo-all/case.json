@@ -1,0 +1,10 @@
+{
+  "name": "journal --repo no-such-repo --all",
+  "args": [
+    "--repo",
+    "no-such-repo",
+    "--all"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

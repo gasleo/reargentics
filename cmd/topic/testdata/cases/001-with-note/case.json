@@ -1,0 +1,10 @@
+{
+  "name": "with note",
+  "args": [
+    "ACME-1234",
+    "--note",
+    "descripcion corta"
+  ],
+  "dir": "",
+  "code": 0
+}

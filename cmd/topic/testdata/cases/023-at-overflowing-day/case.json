@@ -1,0 +1,10 @@
+{
+  "name": "--at overflowing day",
+  "args": [
+    "ACME-1",
+    "--at",
+    "2026-02-30"
+  ],
+  "dir": "",
+  "code": 0
+}

@@ -1,0 +1,8 @@
+{
+  "name": "raw JS whitespace",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": ""
+}

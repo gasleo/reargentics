@@ -1,0 +1,10 @@
+{
+  "name": "unknown flag after",
+  "args": [
+    "ACME-1",
+    "--foo",
+    "bar"
+  ],
+  "dir": "",
+  "code": 0
+}

@@ -1,0 +1,9 @@
+{
+  "name": "journal --date 2026-10-12",
+  "args": [
+    "--date",
+    "2026-10-12"
+  ],
+  "journalEnv": "file",
+  "code": 0
+}

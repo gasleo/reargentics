@@ -1,0 +1,6 @@
+{
+  "name": "no journal",
+  "args": null,
+  "journalEnv": "file",
+  "code": 1
+}

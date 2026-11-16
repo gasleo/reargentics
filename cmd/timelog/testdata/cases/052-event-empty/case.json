@@ -1,0 +1,8 @@
+{
+  "name": "--event empty",
+  "args": [
+    "--event",
+    ""
+  ],
+  "dir": ""
+}

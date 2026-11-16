@@ -1,0 +1,8 @@
+{
+  "name": "cwd empty",
+  "args": [
+    "--event",
+    "UserPromptSubmit"
+  ],
+  "dir": "{{ROOT}}\\detached"
+}

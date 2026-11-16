@@ -132,3 +132,18 @@ func TestExpand(t *testing.T) {
 		t.Errorf("abs -> %q", got)
 	}
 }
+
+func TestResolver(t *testing.T) {
+	write(t, `{"profiles":{"w":{"main":"w","resolver":{"workflow":"~/wf","runner":"codex","models":{"codex":{"fast":"m1"}}}}},"active":["w"]}`)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.Profiles["w"].Resolver
+	if got, want := c.Expand(r.Workflow), filepath.Join("/home/u", "wf"); got != want {
+		t.Errorf("workflow %q != %q", got, want)
+	}
+	if r.Runner != "codex" || r.Models["codex"]["fast"] != "m1" {
+		t.Errorf("resolver not parsed: %+v", r)
+	}
+}

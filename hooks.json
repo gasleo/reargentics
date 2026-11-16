@@ -50,6 +50,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/budget.exe",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -58,6 +67,15 @@
           {
             "type": "command",
             "command": "{{reargentics}}/bin/journal.exe hook",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{reargentics}}/bin/budget.exe",
             "timeout": 10
           }
         ]

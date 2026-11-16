@@ -1,6 +1,6 @@
 // Command doctor checks that the reargentics installation is healthy: the
 // config loads, the vaults of the active profiles have their folders, the
-// data and state directories are writable, all 12 binaries are present and
+// data and state directories are writable, all 14 binaries are present and
 // how many errors the hooks swallowed in the last week.
 //
 // One line per check (OK / WARN / FAIL); exits non-zero if there is any
@@ -24,8 +24,8 @@ import (
 
 // binaries are the executables that scripts/build.sh builds, one per cmd/.
 var binaries = []string{
-	"agy-hook", "bash-guard", "commits", "doctor", "journal", "learning",
-	"memory-context", "statusline", "timelog", "timereport", "topic", "usage",
+	"agy-hook", "bash-guard", "budget", "commits", "doctor", "journal", "learning",
+	"memory-context", "statusline", "step", "timelog", "timereport", "topic", "usage",
 }
 
 // vaultFolders: every profile needs the first three; the rest are

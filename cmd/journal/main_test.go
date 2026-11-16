@@ -274,3 +274,47 @@ func TestSessionAntigravity(t *testing.T) {
 		t.Errorf("Antigravity launched from Claude: %q", got)
 	}
 }
+
+// A step worker is its own session but writes to the coordinator's run.
+func TestStepWorkerUsesTheCoordinatorPointer(t *testing.T) {
+	h := newHarness(t)
+	h.cli("start", "--ticket", "acme-1", "--dir", h.runDir) // coordinator, session s1
+	ptr := pointerPath(h.env("s1", ""))
+
+	worker := func(stdin string) env {
+		e := h.env("w1", stdin)
+		e.pointer = ptr
+		return e
+	}
+	if err := cli(worker(""), []string{"emit", "note", "--data", `{"text":"from worker"}`}); err != nil {
+		t.Fatal(err)
+	}
+	evs := h.events()
+	last := evs[len(evs)-1]
+	if last.Type != "note" || last.Session != "w1" || last.Run != evs[0].Run {
+		t.Errorf("event = %+v, want a note of session w1 in run %s", last, evs[0].Run)
+	}
+
+	for _, cmd := range []string{"start", "end", "detach"} {
+		args := []string{cmd}
+		if cmd == "start" {
+			args = append(args, "--ticket", "acme-2")
+		}
+		err := cli(worker(""), args)
+		if err == nil || !strings.Contains(err.Error(), "belongs to the coordinator") {
+			t.Errorf("%s: err = %v, want refusal", cmd, err)
+		}
+	}
+
+	payload := string(mustJSON(map[string]any{"hook_event_name": "SessionEnd", "session_id": "w1"}))
+	if err := hook(worker(payload)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ptr); err != nil {
+		t.Errorf("SessionEnd of a worker removed the coordinator's pointer: %v", err)
+	}
+	evs = h.events()
+	if got := evs[len(evs)-1].Type; got != "session.end" {
+		t.Errorf("last event = %s, want session.end", got)
+	}
+}

@@ -25,6 +25,15 @@ type Profile struct {
 	TicketURL     string   `json:"ticketUrl"`
 	Repos         []string `json:"repos"`
 	Vault         Vault    `json:"vault"`
+	Resolver      Resolver `json:"resolver"`
+}
+
+// Resolver is the profile's resolver setup: where its workflow package lives,
+// the default runner for step workers and per-runner model overrides.
+type Resolver struct {
+	Workflow string                       `json:"workflow"` // workflow package folder, may start with ~
+	Runner   string                       `json:"runner"`   // claude (default) or codex
+	Models   map[string]map[string]string `json:"models"`   // runner -> tier -> model, overrides the defaults
 }
 
 type Config struct {

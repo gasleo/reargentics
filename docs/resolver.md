@@ -2,6 +2,8 @@
 
 The resolver runs a ticket through a multi-step workflow one step at a time: it knows which step the ticket is in, loads only what that step needs, saves the step's contract, stops where the user decides, and resumes from the saved contracts in any agent. It follows a plugin + separated interface design: the core owns the engine and the interface; a profile plugs in a concrete workflow and the adapters to its systems.
 
+Each step runs in its own fresh worker: the `resolver` skill is the coordinator, `bin/step` launches the worker with the step's model, effort and budget, and `bin/budget` enforces the budget (`docs/redesign.md`, sections 1 and 2). Where this document says the engine runs a step, read the worker.
+
 ## Parts
 
 | Part | What it is | Where |

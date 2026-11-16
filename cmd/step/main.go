@@ -1,0 +1,709 @@
+// Command step runs one step of a /resolver run in a fresh headless worker.
+//
+// The coordinator (the user's chat) never does a step's work: it calls
+// `step run`, which composes the worker's prompt (header, brief, contract
+// extensions, step note, contracts), launches `claude -p` or `codex exec` with
+// the step's model, effort and budget from workflow.json, waits, checks the
+// contract the worker wrote and prints a short summary. The worker cannot ask
+// the user: a question goes into the contract as a waiting gate and the worker
+// ends; the coordinator asks, records the answer with `step answer` and runs
+// the step again.
+//
+// Flow events go through journal.exe (next to this executable), with the
+// coordinator's environment, so they land in the coordinator's run. Run files
+// (prompt, budget state, raw output) live in data, not in the vault.
+//
+// Exit codes: 0 done, waiting and budget; 1 fail or any error.
+//
+// Build:
+//
+//	go build -trimpath -ldflags="-s -w" -o ../step.exe .
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reargentics/internal/config"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const usage = `usage:
+  step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--dry-run]
+  step answer --ticket T --step NN --gate G --value V [--profile P]`
+
+const maxLines = 15
+
+// workerHeader opens every worker prompt. Placeholders are {{...}}.
+const workerHeader = `You run step {{id}} {{name}} of ticket {{ticket}} and only that step.
+
+You are headless: never ask the user. A question goes into the contract as ` + "`gates.<gate id> = {\"status\":\"waiting\",\"question\":\"...\",\"options\":[\"...\"]}`" + ` and then you end. Answered gates arrive as ` + "`{\"status\":\"answered\",\"value\":\"...\",\"origin\":\"user\"}`" + ` in this step's contract below.
+
+Outbound actions (push, pull request, issue tracker writes, messages) are never executed: record them in ` + "`actions`" + ` as ` + "`pending-ok`" + `.
+
+Write the contract as JSON to ` + "`{{contract}}`" + ` following the base contract (step, ticket, answers, entities, deviations, low_confidence, global_confidence, evidence, gates, actions, added_steps, artifact) and the package extensions below, and add ` + "`\"pending\": [...]`" + ` for anything left undone.
+
+The journal run is already open: record gate, action, checkpoint, block and note events with ` + "`{{journal}} emit <type> --step {{id}}`" + `. Never ` + "`journal start`" + `, and never step.start, step.end or contract.write: the launcher records those.
+
+A hook enforces the step budget (context {{context}}, calls {{calls}}): when it warns, close the step. Finish when the contract is written. Leave no background processes.`
+
+// Replaceable in tests.
+var (
+	newCommand = exec.Command
+	binDir     = func() string {
+		exe, _ := os.Executable()
+		return filepath.Dir(exe)
+	}
+	// emit runs journal.exe with the coordinator's environment.
+	emit = func(args ...string) error {
+		cmd := exec.Command(filepath.Join(binDir(), "journal.exe"), args...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("journal %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+)
+
+var defaultModels = map[string]map[string]string{
+	"claude": {"fast": "haiku", "balanced": "sonnet", "frontier": "opus"},
+	"codex":  {"fast": "gpt-6-luna", "balanced": "gpt-6-sol", "frontier": "gpt-6-astra"},
+}
+
+type stepDef struct {
+	ID     string `json:"id"`
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
+	Budget *struct {
+		Context *int `json:"context"`
+		Calls   *int `json:"calls"`
+	} `json:"budget"`
+}
+
+type gate struct {
+	Status   string   `json:"status"`
+	Question string   `json:"question"`
+	Options  []string `json:"options"`
+}
+
+type contract struct {
+	Gates   map[string]gate   `json:"gates"`
+	Pending []json.RawMessage `json:"pending"`
+}
+
+type state struct {
+	Calls      *int `json:"calls"`
+	MaxContext *int `json:"max_context"`
+	Exceeded   bool `json:"exceeded"`
+}
+
+// target is everything resolved from the flags and the config for one step.
+type target struct {
+	cfg      *config.Config
+	profile  string
+	ticket   string
+	workflow string
+	steps    []stepDef
+	idx      int
+	cwd      string
+	ticketD  string // ticket folder
+	contract string // this step's contract
+}
+
+func (t *target) step() stepDef { return t.steps[t.idx] }
+func (t *target) key() string   { return t.step().ID + "-" + t.step().Slug }
+
+func main() {
+	code, err := run(os.Args[1:], os.Stdout)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "step:", err)
+		code = 1
+	}
+	os.Exit(code)
+}
+
+func run(args []string, out io.Writer) (int, error) {
+	if len(args) == 0 {
+		return 1, errors.New(usage)
+	}
+	switch args[0] {
+	case "run":
+		return cmdRun(args[1:], out)
+	case "answer":
+		return 0, cmdAnswer(args[1:], out)
+	}
+	return 1, errors.New(usage)
+}
+
+// resolve loads the config, the profile and the step's definition and paths.
+func resolve(profile, ticket, stepID, cwd string) (*target, error) {
+	if ticket == "" || stepID == "" {
+		return nil, errors.New("--ticket and --step are required")
+	}
+	c, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	cwd, _ = filepath.Abs(cwd)
+	if profile == "" {
+		p, ok := c.ProfileForCwd(cwd)
+		if !ok {
+			return nil, fmt.Errorf("no profile for %s: use --profile", cwd)
+		}
+		profile = p
+	}
+	p, ok := c.Profiles[profile]
+	if !ok {
+		return nil, fmt.Errorf("profile %s is not defined", profile)
+	}
+	if p.Resolver.Workflow == "" {
+		return nil, fmt.Errorf("profile %s has no resolver.workflow", profile)
+	}
+	t := &target{cfg: c, profile: profile, ticket: ticket, cwd: cwd, workflow: c.Expand(p.Resolver.Workflow), idx: -1}
+	b, err := os.ReadFile(filepath.Join(t.workflow, "workflow.json"))
+	if err != nil {
+		return nil, err
+	}
+	var wf struct {
+		Steps []stepDef `json:"steps"`
+	}
+	if err := json.Unmarshal(b, &wf); err != nil {
+		return nil, fmt.Errorf("workflow.json: %w", err)
+	}
+	t.steps = wf.Steps
+	for i, s := range wf.Steps {
+		if s.ID == stepID {
+			t.idx = i
+		}
+	}
+	if t.idx < 0 {
+		return nil, fmt.Errorf("workflow.json: no step %s", stepID)
+	}
+	t.ticketD = filepath.Join(c.VaultDir(profile, "backlog"), ticket)
+	t.contract = filepath.Join(t.ticketD, "resolver", t.key()+".json")
+	return t, nil
+}
+
+func cmdRun(args []string, out io.Writer) (int, error) {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	profile := fs.String("profile", "", "")
+	ticket := fs.String("ticket", "", "")
+	stepID := fs.String("step", "", "")
+	runner := fs.String("runner", "", "")
+	cwd := fs.String("cwd", "", "")
+	timeout := fs.Duration("timeout", 90*time.Minute, "")
+	dry := fs.Bool("dry-run", false, "")
+	if err := fs.Parse(args); err != nil {
+		return 1, errors.New(usage)
+	}
+	t, err := resolve(*profile, *ticket, *stepID, *cwd)
+	if err != nil {
+		return 1, err
+	}
+	s := t.step()
+	if s.Model == "" || s.Effort == "" || s.Budget == nil || s.Budget.Context == nil || s.Budget.Calls == nil {
+		return 1, fmt.Errorf("workflow.json: step %s lacks model, effort or budget (validate with scripts/validate-workflow.mjs)", s.ID)
+	}
+	rp := t.cfg.Profiles[t.profile].Resolver
+	if *runner == "" {
+		*runner = rp.Runner
+	}
+	if *runner == "" {
+		*runner = "claude"
+	}
+	model, err := modelFor(rp, *runner, s.Model)
+	if err != nil {
+		return 1, err
+	}
+
+	pointer := pointerPath(t.cfg)
+	if !*dry {
+		if _, err := os.Stat(pointer); err != nil {
+			return 1, fmt.Errorf("no active run in this session: run journal start --ticket %s first", t.ticket)
+		}
+	}
+
+	runDir := filepath.Join(t.cfg.DataDir(), t.profile, "runs", t.ticket)
+	if err := os.MkdirAll(runDir, 0o777); err != nil {
+		return 1, err
+	}
+	prior, _ := filepath.Glob(filepath.Join(runDir, t.key()+".[0-9]*.prompt.md"))
+	attempt := len(prior) + 1
+	base := filepath.Join(runDir, fmt.Sprintf("%s.%d", t.key(), attempt))
+	promptFile, stateFile := base+".prompt.md", base+".state.json"
+	if *dry {
+		promptFile = filepath.Join(runDir, t.key()+".dry-run.prompt.md") // not an attempt
+	}
+
+	if !*dry {
+		if err := copyToHistory(t.contract, t.key()); err != nil {
+			return 1, err
+		}
+	}
+	prompt, err := buildPrompt(t, s)
+	if err != nil {
+		return 1, err
+	}
+	if err := os.WriteFile(promptFile, []byte(prompt), 0o666); err != nil {
+		return 1, err
+	}
+
+	name, cargs := runnerCommand(*runner, model, s.Effort, t.ticketD, t.cwd)
+	added := []string{
+		fmt.Sprintf("REARGENTICS_STEP_BUDGET=%d,%d", *s.Budget.Context, *s.Budget.Calls),
+		"REARGENTICS_STEP_STATE=" + stateFile,
+		"REARGENTICS_STEP_CONTRACT=" + t.contract,
+		"JOURNAL_POINTER=" + pointer,
+	}
+	if *dry {
+		fmt.Fprintf(out, "command: %s %s\n", name, strings.Join(cargs, " "))
+		fmt.Fprintf(out, "env: %s\n", strings.Join(added, " "))
+		fmt.Fprintf(out, "prompt: %s\n", promptFile)
+		return 0, nil
+	}
+
+	var notes []string
+	note := func(err error) {
+		if err != nil {
+			notes = append(notes, err.Error())
+		}
+	}
+	note(emit("emit", "step.start", "--step", s.ID, "--data", mustJSON(map[string]any{
+		"attempt": attempt, "runner": *runner, "model": model, "effort": s.Effort})))
+
+	launch := time.Now()
+	cause := launchChild(name, cargs, added, t.cwd, prompt, base, *timeout)
+	st := evaluate(t, launch, cause, stateFile)
+
+	var lines []string
+	lines = append(lines, fmt.Sprintf("step %s · attempt %d · %s %s %s", t.key(), attempt, *runner, model, s.Effort))
+	lines = append(lines, "status: "+st.status)
+	if st.status == "fail" {
+		lines = append(lines, "cause: "+st.cause)
+		lines = append(lines, "output: "+base+".out.jsonl, "+base+".err.txt")
+		note(emit("emit", "note", "--step", s.ID, "--data", mustJSON(map[string]any{"type": "step.fail", "cause": st.cause})))
+	} else {
+		lines = append(lines, "contract: "+t.contract)
+	}
+	lines = append(lines, usageLine(st.state, *s.Budget.Context))
+	ids := make([]string, 0, len(st.gates))
+	for id := range st.gates {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		g := st.gates[id]
+		if g.Status != "waiting" {
+			continue
+		}
+		l := fmt.Sprintf("gate %s: %s", id, g.Question)
+		if len(g.Options) > 0 {
+			l += " [" + strings.Join(g.Options, ", ") + "]"
+		}
+		lines = append(lines, l)
+		if st.status == "waiting" {
+			note(emit("emit", "gate.wait", "--step", s.ID, "--data", mustJSON(map[string]any{"gate": id, "question": g.Question})))
+		}
+	}
+	for _, p := range st.pending {
+		lines = append(lines, "pending: "+p)
+	}
+	if st.status == "done" || st.status == "budget" {
+		note(emit("emit", "contract.write", "--step", s.ID, "--file", t.contract))
+		end := map[string]any{"status": st.status}
+		if st.state != nil && st.state.Calls != nil {
+			end["calls"] = *st.state.Calls
+		}
+		if st.state != nil && st.state.MaxContext != nil {
+			end["max_context"] = *st.state.MaxContext
+		}
+		note(emit("emit", "step.end", "--step", s.ID, "--data", mustJSON(end)))
+	}
+	for _, n := range notes {
+		lines = append(lines, "journal: "+n)
+	}
+	if len(lines) > maxLines {
+		lines = append(lines[:maxLines-1], "...")
+	}
+	fmt.Fprintln(out, strings.Join(lines, "\n"))
+	if st.status == "fail" {
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func mustJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// modelFor maps a tier to a model: config override first, then the defaults.
+func modelFor(rp config.Resolver, runner, tier string) (string, error) {
+	if _, ok := defaultModels[runner]; !ok {
+		return "", fmt.Errorf("unknown runner %q (claude or codex)", runner)
+	}
+	if m := rp.Models[runner][tier]; m != "" {
+		return m, nil
+	}
+	if m := defaultModels[runner][tier]; m != "" {
+		return m, nil
+	}
+	return "", fmt.Errorf("unknown model tier %q (fast, balanced or frontier)", tier)
+}
+
+func runnerCommand(runner, model, effort, ticketDir, cwd string) (string, []string) {
+	if runner == "codex" {
+		return "codex", []string{"exec", "-m", model, "-c", `model_reasoning_effort="` + effort + `"`,
+			"--sandbox", "workspace-write", "--add-dir", ticketDir, "--skip-git-repo-check", "--json", "-C", cwd, "-"}
+	}
+	return "claude", []string{"-p", "--model", model, "--effort", effort,
+		"--permission-mode", "bypassPermissions", "--add-dir", ticketDir, "--output-format", "json"}
+}
+
+// pointerPath is the coordinator's journal pointer, by the same rule as
+// cmd/journal.
+func pointerPath(c *config.Config) string {
+	if p := os.Getenv("JOURNAL_POINTER"); p != "" {
+		return p
+	}
+	home := os.Getenv("JOURNAL_HOME")
+	if home == "" {
+		home = filepath.Join(c.StateDir(), "journal")
+	}
+	session := ""
+	for _, k := range []string{"CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID", "CLAUDE_CODE_SESSION_ID"} {
+		if session = os.Getenv(k); session != "" {
+			break
+		}
+	}
+	return filepath.Join(home, "active", session+".json")
+}
+
+// copyToHistory copies (never moves) an existing contract to
+// resolver/history/<key>.<k>.json, k the next free integer.
+func copyToHistory(contractPath, key string) error {
+	b, err := os.ReadFile(contractPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(filepath.Dir(contractPath), "history")
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return err
+	}
+	for k := 1; ; k++ {
+		p := filepath.Join(dir, fmt.Sprintf("%s.%d.json", key, k))
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			return os.WriteFile(p, b, 0o666)
+		}
+	}
+}
+
+func readOpt(p string) (string, bool) {
+	b, err := os.ReadFile(p)
+	return string(b), err == nil
+}
+
+func fenced(b string) string { return "```json\n" + strings.TrimSpace(b) + "\n```\n" }
+
+// buildPrompt composes the worker prompt: header, brief, contract extensions,
+// step note, this step's contract, the previous contract, the others by path.
+func buildPrompt(t *target, s stepDef) (string, error) {
+	var sb strings.Builder
+	abs, _ := filepath.Abs(t.contract)
+	header := strings.NewReplacer(
+		"{{id}}", s.ID, "{{name}}", s.Name, "{{ticket}}", t.ticket,
+		"{{contract}}", filepath.ToSlash(abs),
+		"{{journal}}", filepath.ToSlash(filepath.Join(binDir(), "journal.exe")),
+		"{{context}}", strconv.Itoa(*s.Budget.Context), "{{calls}}", strconv.Itoa(*s.Budget.Calls),
+	).Replace(workerHeader)
+	sb.WriteString("## Worker\n\n" + header + "\n\n")
+	if schema, ok := readOpt(filepath.Join(filepath.Dir(binDir()), "schemas", "resolver", "contract.schema.json")); ok {
+		sb.WriteString("## Base contract schema\n\nThe launcher validates the contract against it.\n\n" + fenced(schema) + "\n")
+	}
+	for _, f := range []struct{ title, path string }{
+		{"Brief", filepath.Join(t.workflow, "brief.md")},
+		{"Contract extensions", filepath.Join(t.workflow, "contract.md")},
+		{"Step note", filepath.Join(t.workflow, "steps", t.key()+".md")},
+	} {
+		body, ok := readOpt(f.path)
+		if !ok {
+			return "", fmt.Errorf("missing %s", f.path)
+		}
+		sb.WriteString("## " + f.title + "\n\n" + strings.TrimRight(body, "\r\n") + "\n\n")
+	}
+	if body, ok := readOpt(t.contract); ok {
+		sb.WriteString("## This step's contract\n\n" + fenced(body) + "\n")
+	}
+	prev := ""
+	for _, s2 := range t.steps[:t.idx] {
+		p := filepath.Join(t.ticketD, "resolver", s2.ID+"-"+s2.Slug+".json")
+		if _, err := os.Stat(p); err == nil {
+			prev = p
+		}
+	}
+	if prev != "" {
+		body, _ := readOpt(prev)
+		sb.WriteString("## Previous contract\n\n" + filepath.ToSlash(prev) + "\n\n" + fenced(body) + "\n")
+	}
+	all, _ := filepath.Glob(filepath.Join(t.ticketD, "resolver", "*.json"))
+	var others []string
+	for _, p := range all {
+		if p != t.contract && p != prev {
+			others = append(others, "- "+filepath.ToSlash(p))
+		}
+	}
+	if len(others) > 0 {
+		sort.Strings(others)
+		sb.WriteString("## Other contracts\n\nRead one only if the step note requires it.\n\n" + strings.Join(others, "\n") + "\n")
+	}
+	return sb.String(), nil
+}
+
+// launchChild runs the worker with the prompt on stdin and returns a cause if
+// it could not run or timed out. Only that child is killed on timeout.
+func launchChild(name string, args, env []string, cwd, prompt, base string, timeout time.Duration) string {
+	outF, err := os.Create(base + ".out.jsonl")
+	if err != nil {
+		return err.Error()
+	}
+	defer outF.Close()
+	errF, err := os.Create(base + ".err.txt")
+	if err != nil {
+		return err.Error()
+	}
+	defer errF.Close()
+	cmd := newCommand(name, args...)
+	cmd.Dir = cwd
+	cmd.Env = append(cmd.Environ(), env...)
+	cmd.Stdin = strings.NewReader(prompt)
+	cmd.Stdout, cmd.Stderr = outF, errF
+	if err := cmd.Start(); err != nil {
+		return "cannot launch " + name + ": " + err.Error()
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case <-done:
+		return ""
+	case <-time.After(timeout):
+		_ = cmd.Process.Kill()
+		<-done
+		return "timeout after " + timeout.String()
+	}
+}
+
+type result struct {
+	status  string
+	cause   string
+	gates   map[string]gate
+	pending []string
+	state   *state
+}
+
+// evaluate decides the status from the contract and the budget state file.
+// cause is non-empty when the child did not run to its end.
+func evaluate(t *target, launch time.Time, cause, stateFile string) result {
+	r := result{}
+	if b, err := os.ReadFile(stateFile); err == nil {
+		var s state
+		if json.Unmarshal(b, &s) == nil {
+			r.state = &s
+		}
+	}
+	fail := func(c string) result {
+		r.status, r.cause = "fail", c
+		return r
+	}
+	if cause != "" {
+		return fail(cause)
+	}
+	fi, err := os.Stat(t.contract)
+	if err != nil || fi.ModTime().Before(launch) {
+		return fail("no contract written")
+	}
+	b, err := os.ReadFile(t.contract)
+	if err != nil {
+		return fail(err.Error())
+	}
+	var c contract
+	if err := json.Unmarshal(b, &c); err != nil {
+		return fail("invalid JSON: " + err.Error())
+	}
+	if msg := validate(t); msg != "" {
+		return fail(msg)
+	}
+	r.gates = c.Gates
+	for _, p := range c.Pending {
+		var s string
+		if json.Unmarshal(p, &s) != nil {
+			s = string(p)
+		}
+		r.pending = append(r.pending, s)
+	}
+	for _, g := range c.Gates {
+		if g.Status == "waiting" {
+			r.status = "waiting"
+			return r
+		}
+	}
+	if r.state != nil && r.state.Exceeded {
+		r.status = "budget"
+		return r
+	}
+	r.status = "done"
+	return r
+}
+
+// validate runs the package validator on the contract; "" if it passes or
+// cannot run (no node, no script).
+func validate(t *target) string {
+	script := filepath.Join(filepath.Dir(binDir()), "scripts", "validate-workflow.mjs")
+	node, err := exec.LookPath("node")
+	if err != nil {
+		return ""
+	}
+	if _, err := os.Stat(script); err != nil {
+		return ""
+	}
+	var buf bytes.Buffer
+	cmd := exec.Command(node, script, t.workflow, t.contract)
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	if cmd.Run() == nil {
+		return ""
+	}
+	var errs []string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" || strings.HasPrefix(l, "INVALID") {
+			continue
+		}
+		if errs = append(errs, l); len(errs) == 3 {
+			break
+		}
+	}
+	if len(errs) == 0 {
+		errs = []string{"validator failed"}
+	}
+	return strings.Join(errs, "; ")
+}
+
+func usageLine(s *state, ctx int) string {
+	if s == nil || s.Calls == nil {
+		return "usage: unknown"
+	}
+	l := fmt.Sprintf("usage: %d calls", *s.Calls)
+	if s.MaxContext != nil {
+		l += fmt.Sprintf(" · max context %s of %s", kilo(*s.MaxContext), kilo(ctx))
+	}
+	return l
+}
+
+func kilo(n int) string {
+	if n >= 1000 {
+		return fmt.Sprintf("%dk", n/1000)
+	}
+	return strconv.Itoa(n)
+}
+
+func cmdAnswer(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("answer", flag.ContinueOnError)
+	profile := fs.String("profile", "", "")
+	ticket := fs.String("ticket", "", "")
+	stepID := fs.String("step", "", "")
+	gateID := fs.String("gate", "", "")
+	value := fs.String("value", "", "")
+	if err := fs.Parse(args); err != nil {
+		return errors.New(usage)
+	}
+	if *gateID == "" {
+		return errors.New("--gate is required")
+	}
+	t, err := resolve(*profile, *ticket, *stepID, "")
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(t.contract)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("%s: %w", t.contract, err)
+	}
+	gates, _ := doc["gates"].(map[string]any)
+	g, _ := gates[*gateID].(map[string]any)
+	if g == nil || g["status"] != "waiting" {
+		return fmt.Errorf("gate %s of step %s is not waiting", *gateID, t.key())
+	}
+	if err := copyToHistory(t.contract, t.key()); err != nil {
+		return err
+	}
+	ans := map[string]any{"status": "answered", "value": *value, "origin": "user"}
+	if q, ok := g["question"]; ok {
+		ans["question"] = q
+	}
+	gates[*gateID] = ans
+	nb, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(t.contract, append(nb, '\n')); err != nil {
+		return err
+	}
+	msg := fmt.Sprintf("answered gate %s of step %s", *gateID, t.key())
+	var fails []string
+	for _, a := range [][]string{
+		{"emit", "gate.answer", "--step", t.step().ID, "--data", mustJSON(map[string]any{"gate": *gateID, "value": *value})},
+		{"emit", "contract.write", "--step", t.step().ID, "--file", t.contract},
+	} {
+		if err := emit(a...); err != nil {
+			fails = append(fails, err.Error())
+		}
+	}
+	if len(fails) > 0 {
+		msg += " (journal: " + strings.Join(fails, "; ") + ")"
+	}
+	fmt.Fprintln(out, msg)
+	return nil
+}
+
+// writeAtomic writes through a temp file in the same folder and renames it.
+func writeAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}

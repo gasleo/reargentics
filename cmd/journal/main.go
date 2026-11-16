@@ -98,6 +98,7 @@ type env struct {
 	data    string // data folder: diagnostics go there
 	cfg     *config.Config
 	session string
+	pointer string // JOURNAL_POINTER: the run of the coordinator, for a step worker
 	now     func() time.Time
 	stdin   io.Reader
 	stdout  io.Writer
@@ -149,6 +150,7 @@ func defaultEnv() (env, error) {
 		data:    data,
 		cfg:     c,
 		session: sessionFromEnv(),
+		pointer: os.Getenv("JOURNAL_POINTER"),
 		now:     time.Now,
 		stdin:   os.Stdin,
 		stdout:  os.Stdout,
@@ -167,6 +169,8 @@ func sessionFromEnv() string {
 	return ""
 }
 
+var errStepWorker = errors.New("inside a step worker the run belongs to the coordinator: start, end and detach are not allowed")
+
 const usage = `usage:
   journal start --ticket ABC-123 [--profile P] [--dir <ticket folder>] [--data JSON]
   journal emit <type> [--step NN] [--data JSON] [--file <contract>]
@@ -182,6 +186,9 @@ func cli(e env, args []string) error {
 	}
 	if e.session == "" {
 		return errors.New("missing CODEX_THREAD_ID, ANTIGRAVITY_CONVERSATION_ID or CLAUDE_CODE_SESSION_ID: run the command from the agent session")
+	}
+	if e.pointer != "" && (args[0] == "start" || args[0] == "end" || args[0] == "detach") {
+		return errStepWorker
 	}
 	switch args[0] {
 	case "start":
@@ -479,6 +486,9 @@ func hook(e env) error {
 		ev.Type = "session.end"
 		if err := appendEvent(e, p, ev); err != nil {
 			return err
+		}
+		if e.pointer != "" {
+			return nil // the pointer is the coordinator's
 		}
 		return os.Remove(pointerPath(e)) // the run goes on; the session does not
 	default:
@@ -806,6 +816,9 @@ func lastEvent(path string) (Event, bool) {
 }
 
 func pointerPath(e env) string {
+	if e.pointer != "" {
+		return e.pointer
+	}
 	return filepath.Join(e.home, "active", e.session+".json")
 }
 

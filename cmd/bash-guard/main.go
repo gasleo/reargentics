@@ -15,8 +15,9 @@
 //     the cwd's worktree: the agent mixed up the checkout.
 //
 // It reads the PreToolUse payload from stdin (tool_name, tool_input, cwd). To
-// block it exits 2 with the reason on stderr, which Claude Code and Codex show
-// to the model. On any error of its own it prints nothing and exits 0.
+// block it prints a permissionDecision "deny" with the reason and exits 0,
+// which Claude Code, Codex and agy-hook show to the model. On any error of its
+// own it prints nothing and exits 0.
 // BASH_GUARD=off disables it.
 //
 // Build:
@@ -70,9 +71,20 @@ func main() {
 		return
 	}
 	if reason := check(p, env{lookPath: exec.LookPath, windows: runtime.GOOS == "windows"}); reason != "" {
-		os.Stderr.WriteString("bash-guard: " + reason + " (If this is a false positive: BASH_GUARD=off in the agent's environment.)\n")
-		code = 2
+		os.Stdout.Write(deny("bash-guard: " + reason + " (If this is a false positive: BASH_GUARD=off in the agent's environment.)"))
 	}
+}
+
+// deny is the PreToolUse block that every agent honors. Exit code 2 is not:
+// Codex runs hooks through `pwsh -Command`, which turns 2 into 1, and the
+// tool runs anyway.
+func deny(reason string) []byte {
+	b, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{
+		"hookEventName":            "PreToolUse",
+		"permissionDecision":       "deny",
+		"permissionDecisionReason": reason,
+	}})
+	return append(b, '\n')
 }
 
 // env isolates what depends on the machine, for tests.

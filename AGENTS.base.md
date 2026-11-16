@@ -25,6 +25,7 @@ The learning loop, the journal and time tracking are shared by all agents: the h
 
 - Codex silently ignores a hook without a `trusted_hash` in `~/.codex/config.toml`. The sync trusts it through `codex app-server`.
 - On Windows, Codex runs hook commands with PowerShell: `"C:/x.exe" --arg` is a string and runs nothing. No quotes, or `& "…"` if the path has spaces. Antigravity uses `cmd /c`.
+- A hook blocks with `hookSpecificOutput.permissionDecision: "deny"` and its reason on stdout, exit 0; never with exit 2, which Codex's PowerShell turns into 1 and lets the tool run. `agy-hook` translates the JSON for Antigravity.
 - Codex has no `PostToolUseFailure`: the journal listens to `PostToolUse` and checks the rollout for failures. Codex cuts `SessionEnd` hooks at 3 seconds.
 - Antigravity has other events and payloads (camelCase, no `SessionEnd`, no subagents) and requires JSON on stdout. `agy-hook` translates: `PreInvocation` with `invocationNum` 0 is the turn's prompt, `Stop` closes the turn, a non-zero exit is detected in the transcript. In `PreToolUse`, answering `{}` blocks the tool.
 

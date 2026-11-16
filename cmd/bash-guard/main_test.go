@@ -229,11 +229,20 @@ func TestBinaryFailOpen(t *testing.T) {
 		return code, so.String(), se.String()
 	}
 	block := `{"tool_name":"PowerShell","tool_input":{"command":"rg -n x e2e/*.spec.ts"},"cwd":"C:/"}`
-	if c, so, se := call(block); c != 2 || so != "" || !strings.Contains(se, "bash-guard:") {
-		t.Errorf("block: code=%d stdout=%q stderr=%q", c, so, se)
+	c, so, se := call(block)
+	var out struct {
+		HookSpecificOutput struct {
+			HookEventName, PermissionDecision, PermissionDecisionReason string
+		}
 	}
-	if c, _, se := call(block, "BASH_GUARD=off"); c != 0 || se != "" {
-		t.Errorf("BASH_GUARD=off: code=%d stderr=%q", c, se)
+	if err := json.Unmarshal([]byte(so), &out); c != 0 || se != "" || err != nil {
+		t.Errorf("block: code=%d stdout=%q stderr=%q err=%v", c, so, se, err)
+	}
+	if h := out.HookSpecificOutput; h.HookEventName != "PreToolUse" || h.PermissionDecision != "deny" || !strings.HasPrefix(h.PermissionDecisionReason, "bash-guard: rg") {
+		t.Errorf("block: unexpected decision %+v", h)
+	}
+	if c, so, se := call(block, "BASH_GUARD=off"); c != 0 || so != "" || se != "" {
+		t.Errorf("BASH_GUARD=off: code=%d stdout=%q stderr=%q", c, so, se)
 	}
 	for _, in := range []string{"", "not json", `{"tool_name":"Bash","tool_input":{"command":"git status"}}`} {
 		if c, so, se := call(in); c != 0 || so != "" || se != "" {

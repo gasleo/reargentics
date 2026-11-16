@@ -125,6 +125,18 @@ Reusable tools live in the profile and are reached through the package's ports, 
 - Per accepted task: first-pass acceptance (accepted without corrective implementation), rework (human minutes and agent retries after the first submission), escaped defects by severity, and end-to-end cost (agent spend plus human time from the time tracking).
 - A **reference ticket** is replayed in the eval: a change that raises its cost more than X % or lowers first-pass acceptance does not go in.
 
+## 11. Documents only with a reader
+
+Agents write prose by default, and every document written is read back later, on every call of the session that opened it. In the two measured tickets the ticket folders held 128 and 328 Markdown files (4.6 MB and 2.1 MB): a PRD and a plan of over 200 KB each, full copies of the PRD per version (55–72 KB each), two versions of an API contract side by side, one file per acceptance criterion duplicated in every version, and dozens of notes restating commits. Versions that coexist make the agent compare them; prose does not fail when the code disagrees with it; nobody reviews 300 documents.
+
+- **State lives in the contract JSON.** A Markdown file exists only when a person reads it to decide; it names that reader.
+- **Declared outputs.** `workflow.json` lists, per step, the documents it produces and a size limit for each. A `PreToolUse` hook on `Write`/`Edit` denies a Markdown file in the ticket folder that no step declares, with "this goes in the contract field `<x>`".
+- **No versioned copies.** History is the vault's git and the contracts' `history/`. The hook denies names with a version suffix or a history folder.
+- **Acceptance criteria are data, then tests.** They live in the task record (section 5) and become evidence (section 6), not one file each.
+- **Subagent output goes to the run's scratch in `data/`**, not to the vault, and is removed when the step closes.
+- **Generated, not maintained.** `RESUME.md` and any summary are generated from contracts and the journal; nobody edits them.
+- **Measured.** `resolver status` shows Markdown count and size per ticket.
+
 ## Rollout
 
 1. Coordinator, workers and launcher (1), with the budget in the schema and the budget hook (2).

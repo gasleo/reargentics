@@ -10,7 +10,7 @@
 //   - The agent's hooks: in Claude Code SubagentStart, SubagentStop,
 //     PostToolUseFailure and SessionEnd; in Codex the same, with PostToolUse
 //     instead of PostToolUseFailure; in Antigravity, through agy-hook
-//     (~/.agents/hooks), which translates its events to these. All with
+//     (bin/agy-hook), which translates its events to these. All with
 //     `journal hook`. This way the agent log does not depend on the model
 //     remembering.
 //

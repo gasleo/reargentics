@@ -27,7 +27,7 @@ Without a ticket, ask which one. Normalize the key to upper case.
 3. **Ticket folder** (`<ticket>`): `<vault>/<main>/backlog/<TICKET>/` of the profile; create it if missing. Contracts live in `<ticket>/resolver/`, one file per step, `NN-<slug>.json`. A step that runs again moves its previous version to `<ticket>/resolver/history/NN-<slug>.<n>.json`; a contract is never overwritten without saving it.
 4. **Time tracking**: mark the topic with the key hours are logged against (the profile's rules say which: `{{reargentics}}/bin/topic.exe "<KEY>" --note "<summary>"`) and mark again when the work moves to another key. Silently: do not mention it.
 5. **Journal**: open or resume the run with `{{reargentics}}/bin/journal.exe start --ticket <TICKET> --profile <id>`. From there the hooks record agents and tool errors by themselves; you record steps, gates and actions with `journal.exe emit` (below). Not with `--status`.
-6. **Preflight**: with the journal open, run `node {{reargentics}}/tools/resolver-view/src/cli.js preflight <TICKET>` (also when resuming). It checks `<workflow>/preflight.json`. If it exits non-zero, `journal.exe emit block --data '{"causa":"ambiente","detalle":"preflight: <what is missing>"}'` and stop until it passes; warnings do not stop. If `orchestration.md` of the package states an exception to the preflight, apply it as written.
+6. **Preflight**: with the journal open, run `node {{reargentics}}/tools/resolver-view/src/cli.js preflight <TICKET>` (also when resuming). It checks `<workflow>/preflight.json`. If it exits non-zero, `journal.exe emit block --data '{"cause":"environment","detail":"preflight: <what is missing>"}'` and stop until it passes; warnings do not stop. If `orchestration.md` of the package states an exception to the preflight, apply it as written.
 
 ## Journal
 
@@ -35,18 +35,18 @@ Without a ticket, ask which one. Normalize the key to upper case.
 
 | When | Event |
 |---|---|
-| A step starts | `step.start --step NN --data '{"motivo":"inicial\|ruteo\|--paso\|corte"}'` |
-| Routing reopens a finished step | `step.reopen --step NN --data '{"por":"MM"}'` |
-| The user is asked something | `gate.wait --data '{"tipo":"<gate from workflow.json>\|otro","pregunta":"…"}'` |
-| The user answers | `gate.answer --data '{"tipo":"…","respuesta":"…"}'` |
-| An outbound action is left pending | `action.pending --data '{"nombre":"…","tipo":"push\|pr\|ticket-comment\|publish\|environment-script\|ticket"}'` |
-| That action is approved, executed or discarded | `action.ok` · `action.done` · `action.discard` with `{"nombre":"…"}` |
-| Orchestrator checkpoint | `checkpoint --data '{"momento":"antes-del-plan\|mismo-error\|antes-de-listo","veredicto":"sigue\|replantear\|falta"}'` |
-| Block and unblock | `block --data '{"causa":"mcp\|credencial\|ambiente\|contradiccion-notas\|otro","detalle":"…"}'` · `unblock` |
-| Material for `learn` | `note --data '{"texto":"…"}'` |
+| A step starts | `step.start --step NN --data '{"reason":"initial\|routing\|--step\|cut"}'` |
+| Routing reopens a finished step | `step.reopen --step NN --data '{"by":"MM"}'` |
+| The user is asked something | `gate.wait --data '{"type":"<gate from workflow.json>\|other","question":"…"}'` |
+| The user answers | `gate.answer --data '{"type":"…","answer":"…"}'` |
+| An outbound action is left pending | `action.pending --data '{"name":"…","type":"push\|pr\|ticket-comment\|publish\|environment-script\|ticket"}'` |
+| That action is approved, executed or discarded | `action.ok` · `action.done` · `action.discard` with `{"name":"…"}` |
+| Orchestrator checkpoint | `checkpoint --data '{"moment":"before-plan\|same-error\|before-done","verdict":"continue\|rethink\|missing"}'` |
+| Block and unblock | `block --data '{"cause":"mcp\|credential\|environment\|notes-contradiction\|other","detail":"…"}'` · `unblock` |
+| Material for `learn` | `note --data '{"text":"…"}'` |
 | A contract is written | `contract.write --file <ticket>/resolver/NN-<slug>.json` (computes the sha256) |
-| A step ends | `step.end --step NN --data '{"resultado":"hecho\|esperando-usuario\|bloqueado\|corte"}'` |
-| The session is cut at the end of a step | `note --data '{"tipo":"session.cut","motivo":"paso-pesado\|espera\|contexto","sigue":"NN"}'` |
+| A step ends | `step.end --step NN --data '{"result":"done\|waiting-user\|blocked\|cut"}'` |
+| The session is cut at the end of a step | `note --data '{"type":"session.cut","reason":"heavy-step\|waiting\|context","next":"NN"}'` |
 | The last step closes the ticket | `journal.exe end` |
 
 ## Step 1 — Load only what is needed
@@ -113,7 +113,7 @@ Follow the note in this order: **Questions → Order → Output contract → Rou
    | The session is already large (many turns, a compaction, several days) | Cut |
    | The next step is light and the user is present | Go on with "go on" |
 
-   **Before cutting**, check that nothing lives only in the conversation: each user decision, finding and pending action must be in a contract or in the journal. If resuming would need a paragraph of context, something is missing from the ticket folder: complete it there. Record the cut (`note` with `"tipo":"session.cut"`) and end the summary with the prompt to resume, which is always the same:
+   **Before cutting**, check that nothing lives only in the conversation: each user decision, finding and pending action must be in a contract or in the journal. If resuming would need a paragraph of context, something is missing from the ticket folder: complete it there. Record the cut (`note` with `"type":"session.cut"`) and end the summary with the prompt to resume, which is always the same:
 
    ```
    /resolver <TICKET>

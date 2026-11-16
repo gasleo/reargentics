@@ -396,7 +396,7 @@ function compose(home) {
   writeIfChanged(path.join(out, "hooks.json"), JSON.stringify(hooksOut, null, 2) + "\n", "~/.agents/hooks.json");
 
   // Folders that are used in place, not composed.
-  const links = { hooks: path.join(core, "hooks"), eval: path.join(core, "eval"), usage: path.join(core, "usage"), scripts: path.join(core, "scripts"), memory: path.join(cfg.dir, "memory") };
+  const links = { eval: path.join(core, "eval"), usage: path.join(core, "usage"), scripts: path.join(core, "scripts"), memory: path.join(cfg.dir, "memory") };
   for (const [name, target] of Object.entries(links)) { written.add(name); linkDir(target, path.join(out, name), `~/.agents/${name}`); }
 
   // Remove what this composition generated before and no longer does.

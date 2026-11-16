@@ -135,8 +135,34 @@ Reusable tools live in the profile and are reached through the package's ports, 
 
 The first real ticket runs on the new design for two weeks and is compared with the baseline above. Results decide what to expand; the escalation to the user for ambiguous acceptance criteria and failed checks stays manual, and merge permissions are chosen separately from implementation permissions.
 
-## To verify before building
+## Verified before building
 
-- Which agents let a hook inject context after a tool and block tools selectively (Claude Code and Codex hook payloads; Antigravity through `agy-hook`).
-- Whether a worker launched with `claude -p` or `codex exec` records its transcript where `usage` and the journal already read it.
-- What the 46k subagent base is made of, and how much a closed `tools` list removes.
+Run on Windows with Claude Code 2.1.314 and Codex 0.166.0, each with throwaway hooks in an isolated config.
+
+| Capability | Claude Code (`claude -p`) | Codex (`codex exec`) |
+|---|---|---|
+| `PostToolUse` injects `hookSpecificOutput.additionalContext` | yes | yes |
+| `PreToolUse` blocks with exit 2 and the reason on stderr | yes | **no**: Codex runs the hook through `pwsh -Command`, which turns exit 2 into 1, and the tool runs |
+| `PreToolUse` blocks with `hookSpecificOutput.permissionDecision: "deny"` and `permissionDecisionReason`, exit 0 | yes | yes |
+| The model sees the reason and follows the alternative it names | yes | yes |
+| Hook payload carries `transcript_path` | yes | yes |
+| Transcript lands where `usage` reads it | yes (Orca profile `projects/` folders are links into `~/.claude/projects`) | yes, under `$CODEX_HOME/sessions` |
+
+Consequences:
+
+- **Every block is JSON** (`permissionDecision: "deny"` with the reason, exit 0), never an exit code. `agy-hook` already translates that form for Antigravity. `bash-guard` blocks with exit 2 today, so on Windows it has never blocked in Codex: no Codex rollout contains a hook block, and the real binary let a command it rejects run.
+- The budget hook reads `transcript_path` from its payload: no lookup by session.
+- A headless worker must get a closed stdin (`codex exec` waits on it otherwise).
+
+Base context of a fresh Claude Code session in the company repo (`/context`, headless), about 43k tokens loaded:
+
+| Part | Tokens | Lever |
+|---|--:|---|
+| Memory files: repo `CLAUDE.md` 11.1k, composed `AGENTS.md` 5.9k, memory index 4.3k | 21.4k | Half the base. Repo rules with a size budget; memory index filtered by scope (section 9) |
+| Built-in tools | 10.3k | Closed `tools` list per agent type (section 4) |
+| Skill descriptions | 6k | Budget in `sync --check`; skills scoped to the profile that uses them |
+| System prompt | 2.4k | none |
+| Custom agent descriptions | 1.9k | Only the profile's agents in its repos |
+| MCP instructions | 0.6k | none |
+
+Deferred tools (about 19k) are listed but not loaded. The repo `CLAUDE.md` measured is 26 KB on an old branch; the version being rewritten is 8 KB, about 8k tokens less on every session and every subagent.

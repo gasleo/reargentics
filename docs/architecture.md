@@ -106,11 +106,14 @@ The dominant cost is context re-reading (over 95 % of tokens are cache reads), s
 
 `usage` measures tokens per agent, model and task type from the transcripts. The metric is cost per finished task, including rework (rejected gates, retries of the same step, from the flow journal).
 
+## Health
+
+Hooks stay silent, but every error they swallow leaves a line in `state/hook-errors.jsonl` (`internal/hookerr`). `bin/doctor.exe` checks the config, the vault folders of each active profile, that `data/` and `state/` are writable, the binaries, and summarizes the hook errors of the last 7 days per tool; it exits non-zero on any FAIL.
+
 ## Known risks
 
 - Concurrent `O_APPEND` writes on Windows are untested: add a concurrency test and incomplete-line recovery.
 - The session pointer's `.tmp` has a fixed name: collision if two processes share a session.
-- Silent hooks lose events unnoticed: a `doctor` command with a write-failure counter.
 - Vault migrations break links and paths: inventory and a resume test before moving anything.
 
 ## Non-goals

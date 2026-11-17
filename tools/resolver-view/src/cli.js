@@ -183,14 +183,14 @@ const commands = {
     if (!key) return fail('Usage: resolver-view status ABC-123 [--json]');
     const ctx = contextFrom(rest, key);
     let state;
-    let raw;
+    let j;
     try {
-      state = ticketState(loadWorkflow(ctx.workflow), key, readTicket(ctx.backlog, key));
-      raw = readJournal(ctx.backlog, key, { data: ctx.data, profile: ctx.profile });
+      const raw = readJournal(ctx.backlog, key, { data: ctx.data, profile: ctx.profile });
+      j = raw && proyectarJournal(raw);
+      state = ticketState(loadWorkflow(ctx.workflow), key, readTicket(ctx.backlog, key), j);
     } catch (e) {
       return fail(e.message);
     }
-    const j = raw && proyectarJournal(raw);
     if (json) return out(JSON.stringify({ ...state, journal: j }, null, 2));
     printStatus(state, j);
   },

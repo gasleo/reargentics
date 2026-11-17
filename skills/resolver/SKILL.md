@@ -57,7 +57,7 @@ Never run a step's work yourself to avoid a worker, and never read the run files
 
 ## Outbound actions
 
-Push, pull request, tracker comments, publishing, scripts in an environment, ticket creation: workers leave them in `actions` as `pending-ok` with their material (command, body, exact text) in the contract. For each one: show the action and its exact material, wait for an explicit approval of **that** action, execute it yourself (or with the skill the package's `ports.json` names), and record it with `journal.exe emit action.ok` and `action.done` (or `action.discard`). An approval does not extend to another action. Writes to a tracker show the ticket and the exact text first.
+Push, pull request, tracker comments, publishing, scripts in an environment, ticket creation: workers leave them in `actions` as `pending-ok` with their material (command, body, exact text) in the contract. For each one: show the action and its exact material, wait for an explicit approval of **that** action, execute it yourself (or with the skill the package's `ports.json` names), and record it with `journal.exe emit action.ok` and `action.done` (or `action.discard`), each with `--step <NN> --data '{"name":"<key in the contract's actions>"}'`: the status matches the event to the contract by step and name, and only then stops showing the step as waiting. An approval does not extend to another action. Writes to a tracker show the ticket and the exact text first.
 
 ## Close
 

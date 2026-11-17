@@ -160,9 +160,15 @@ function enrichAnswers(answers = {}, questions, warnings, where) {
   });
 }
 
-const listActions = (actions = {}, extra) => Object.entries(actions).map(([nombre, estado]) => ({ nombre, estado, ...extra }));
+// The contract is written once with `pending-ok`; the coordinator journals what happened next
+// (`action.ok/done/discard`), so the latest journal event of the same step and name wins.
+const listActions = (actions = {}, extra, journal = []) =>
+  Object.entries(actions).map(([nombre, estado]) => {
+    const later = journal.find((j) => j.nombre === nombre && j.paso === extra.paso) || journal.find((j) => j.nombre === nombre && !j.paso);
+    return later && later.estado !== 'pending-ok' ? { nombre, ...extra, estado: later.estado, desde: later.desde } : { nombre, estado, ...extra };
+  });
 
-function enrichContract(record, key, questions, warnings) {
+function enrichContract(record, key, questions, warnings, journalActions) {
   const { __keys, ...c } = record.contrato;
   const id = stepId(record);
   const where = record.archivo;
@@ -178,13 +184,13 @@ function enrichContract(record, key, questions, warnings) {
       id: e.id,
       confianza: e.confianza,
       respuestas: enrichAnswers(e.respuestas, questions, warnings, `${where} · ${e.id}`),
-      acciones: listActions(e.acciones, { paso: id, entidad: e.id }),
+      acciones: listActions(e.acciones, { paso: id, entidad: e.id }, journalActions),
       artefacto: e.artefacto,
     };
   });
   const threshold = GLOBAL_THRESHOLD_BY_STEP[id] ?? GLOBAL_THRESHOLD;
   const answers = enrichAnswers(c.respuestas, questions, warnings, where);
-  const actions = [...listActions(c.acciones, { paso: id }), ...entities.flatMap((e) => e.acciones)];
+  const actions = [...listActions(c.acciones, { paso: id }, journalActions), ...entities.flatMap((e) => e.acciones)];
 
   const alerts = [];
   for (const d of c.desvios || []) alerts.push(`Deviation in ${d}`);
@@ -199,8 +205,10 @@ function enrichContract(record, key, questions, warnings) {
   const result = c.artefacto?.resultado || '';
   let estado = 'completo';
   if (/^(blocked|bloqueado)/.test(result)) estado = 'bloqueado';
-  // pending-user does not reopen the step: it depends on a third party or on a later step.
-  else if (actions.some((a) => a.estado === 'pending-ok') || /^(waiting|esperando)/.test(result)) estado = 'esperando';
+  // pending-user does not reopen the step: it depends on a third party or on a later step. A result of
+  // waiting-ok stops waiting once every action it waited on was approved, done or discarded.
+  else if (actions.some((a) => a.estado === 'pending-ok')) estado = 'esperando';
+  else if (/^(waiting|esperando)/.test(result) && !(/^(waiting|esperando)-ok/.test(result) && actions.length)) estado = 'esperando';
   else if (alerts.length) estado = 'atencion';
 
   return {
@@ -224,7 +232,8 @@ function enrichContract(record, key, questions, warnings) {
   };
 }
 
-function ticketState(model, key, { contratos, historial }) {
+// `journal`: the projection of the run's journal, when there is one (its actions update the contracts').
+function ticketState(model, key, { contratos, historial }, journal) {
   const questions = new Map(model.preguntas.map((q) => [q.id, q]));
   const defs = new Map(model.pasos.map((p) => [p.id, p]));
   const warnings = [];
@@ -242,7 +251,7 @@ function ticketState(model, key, { contratos, historial }) {
     if (!prev || prev.modificado < r.modificado) byStep.set(id, r);
   }
   const contractsByStep = {};
-  for (const [id, r] of byStep) contractsByStep[id] = enrichContract(r, key, questions, warnings);
+  for (const [id, r] of byStep) contractsByStep[id] = enrichContract(r, key, questions, warnings, journal?.acciones || []);
 
   const intake = byStep.get(first)?.contrato;
   const intakeAnswers = intake?.respuestas || {};

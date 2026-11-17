@@ -55,6 +55,33 @@ test('proyecta pasos, agentes, tokens, esperas y errores repetidos', () => {
   assert.strictEqual(j.linea.marcas.length, 12);
 });
 
+test('the step launcher pauses the step on its gate.wait and its failure note; gates and actions are matched by id', () => {
+  minuto = 0;
+  const launcher = { session: 'coord' };
+  const worker = { session: 'w1' };
+  const run = { runner: 'claude', attempt: 1 };
+  const j = proyectarJournal({ eventos: [
+    ev('run.start', launcher),
+    ev('step.start', { ...launcher, step: '05', data: run }),
+    ev('gate.wait', { ...worker, step: '05', data: { gate: 'lib' } }), // the worker's own wait does not end the step
+    ev('gate.wait', { ...launcher, step: '05', data: { gate: 'lib', question: 'Which library?' } }),
+    ev('gate.answer', { ...launcher, step: '05', data: { gate: 'lib', value: 'exceljs' } }),
+    ev('step.start', { ...launcher, step: '05', data: run }),
+    ev('note', { ...launcher, step: '05', data: { type: 'step.fail', cause: 'invalid JSON' } }),
+    ev('step.start', { ...launcher, step: '06', data: run }),
+    ev('step.end', { ...launcher, step: '06', data: { status: 'done' } }),
+    ev('action.done', { ...launcher, step: '00', data: { name: 'create-branch' } }),
+    ev('action.discard', { ...launcher, data: { action: 'merge' } }), // legacy key, no step
+  ], invalidas: [] });
+
+  assert.deepStrictEqual(j.alertas, []);
+  assert.deepStrictEqual([j.pasos['05'].enCurso, j.pasos['05'].resultado, j.pasos['05'].trabajoMs], [false, 'fail', 2 * 60000 + 60000]);
+  assert.strictEqual(j.pasoActual, null);
+  assert.deepStrictEqual(j.gates.map((g) => [g.gate, g.pregunta, g.respuesta]), [['lib', 'Which library?', 'exceljs']]);
+  assert.deepStrictEqual(j.gatesAbiertos, []);
+  assert.deepStrictEqual(j.acciones.map((a) => [a.paso, a.nombre, a.estado]), [['00', 'create-branch', 'done'], [null, 'merge', 'discarded']]);
+});
+
 test('el checkpoint de mismo error apaga la alerta y la sesión cerrada cierra agentes colgados', () => {
   minuto = 0;
   const j = proyectarJournal(

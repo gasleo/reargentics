@@ -88,6 +88,15 @@ function proyectarJournal({ eventos, invalidas }, ahora = new Date().toISOString
     if (!pasos.has(id)) pasos.set(id, { id, intentos: 0, tramos: [], resultado: null, agentes: 0, tokens: sumar({}), errores: 0, abierto: null });
     return pasos.get(id);
   };
+  const cerrar = (p, ts, resultado, session) => {
+    if (session) pasoPorSesion.delete(session);
+    p.tramos.push(ms(p.abierto, ts));
+    p.abierto = null;
+    p.resultado = resultado;
+    const t = [...tramos].reverse().find((x) => x.paso === p.id && !x.fin);
+    if (t) Object.assign(t, { fin: ts, resultado });
+    if (pasoActual === p.id) pasoActual = null;
+  };
 
   const pasoId = (value) => typeof value === 'string' && /^\d{2}[a-z]?$/.test(value.trim()) ? value.trim() : null;
   const pasoPorSesion = new Map();
@@ -134,6 +143,8 @@ function proyectarJournal({ eventos, invalidas }, ahora = new Date().toISOString
         p.intentos++;
         if (ev.type === 'step.reopen') p.reabiertoPor = pick(d, 'by', 'por') || null;
         p.abierto = ev.ts;
+        // Only a step launched by `step` (it records the runner) ends when its worker exits.
+        p.sesion = d.runner ? ev.session : null;
         p.resultado = null;
         pasoActual = ev.step;
         tramos.push({ paso: ev.step, intento: p.intentos, inicio: ev.ts, fin: null, resultado: null });
@@ -180,13 +191,24 @@ function proyectarJournal({ eventos, invalidas }, ahora = new Date().toISOString
         fallas.push({ paso: ev.step || null, ts: ev.ts, tool: d.tool, error: d.error, fingerprint: d.fingerprint, clave: k });
         break;
       }
-      case 'gate.wait':
-        gates.push({ tipo: pick(d, 'type', 'tipo') || 'other', pregunta: pick(d, 'question', 'pregunta') || '', paso: ev.step || null, abierto: ev.ts, respondido: null, respuesta: null });
+      case 'gate.wait': {
+        // The worker and the `step` launcher both journal the same gate (`data.gate`): one wait per gate.
+        const id = pick(d, 'gate') ?? null;
+        const pregunta = pick(d, 'question', 'pregunta') || '';
+        const open = id && gates.find((x) => !x.respondido && x.gate === id && x.paso === (ev.step || null));
+        if (open) open.pregunta ||= pregunta;
+        else gates.push({ gate: id, tipo: pick(d, 'type', 'tipo') || id || 'other', pregunta, paso: ev.step || null, abierto: ev.ts, respondido: null, respuesta: null });
+        // The launcher's wait (same session as its step.start) means the worker exited: the step pauses.
+        const p = ev.step && pasos.get(ev.step);
+        if (p?.abierto && p.sesion === ev.session) cerrar(p, ev.ts, 'esperando', ev.session);
         break;
+      }
       case 'gate.answer': {
+        const id = pick(d, 'gate');
         const type = pick(d, 'type', 'tipo') || 'other';
-        const g = gates.find((x) => !x.respondido && x.tipo === type) || gates.find((x) => !x.respondido);
-        if (g) Object.assign(g, { respondido: ev.ts, respuesta: pick(d, 'answer', 'respuesta') ?? null });
+        const g = (id && gates.find((x) => !x.respondido && x.gate === id && (!ev.step || x.paso === ev.step))) ||
+          gates.find((x) => !x.respondido && x.tipo === type) || gates.find((x) => !x.respondido);
+        if (g) Object.assign(g, { respondido: ev.ts, respuesta: pick(d, 'answer', 'respuesta', 'value') ?? null });
         else alertas.push(`gate.answer without gate.wait (${fecha(ev.ts)})`);
         break;
       }
@@ -195,8 +217,9 @@ function proyectarJournal({ eventos, invalidas }, ahora = new Date().toISOString
       case 'action.done':
       case 'action.discard': {
         const estado = { 'action.pending': 'pending-ok', 'action.ok': 'ok', 'action.done': 'done', 'action.discard': 'discarded' }[ev.type];
-        const nombre = pick(d, 'name', 'nombre');
-        acciones.set(nombre, { nombre, tipo: pick(d, 'type', 'tipo') || acciones.get(nombre)?.tipo || null, paso: ev.step || null, estado, desde: ev.ts });
+        const nombre = pick(d, 'name', 'nombre', 'action');
+        const k = `${ev.step || ''}|${nombre}`;
+        acciones.set(k, { nombre, tipo: pick(d, 'type', 'tipo') || acciones.get(k)?.tipo || null, paso: ev.step || null, estado, desde: ev.ts });
         break;
       }
       case 'checkpoint': {
@@ -213,9 +236,13 @@ function proyectarJournal({ eventos, invalidas }, ahora = new Date().toISOString
         if (b) b.hasta = ev.ts;
         break;
       }
-      case 'note':
+      case 'note': {
         notas.push({ paso: ev.step || null, texto: pick(d, 'text', 'texto'), ts: ev.ts });
+        // `step` journals a failed worker as a note, without step.end.
+        const p = d.type === 'step.fail' && ev.step && pasos.get(ev.step);
+        if (p?.abierto && p.sesion === ev.session) cerrar(p, ev.ts, 'fail', ev.session);
         break;
+      }
     }
   }
 
@@ -237,6 +264,7 @@ function proyectarJournal({ eventos, invalidas }, ahora = new Date().toISOString
     p.enCurso = Boolean(p.abierto) && !fin;
     delete p.tramos;
     delete p.abierto;
+    delete p.sesion;
   }
   for (const g of gates) g.esperaMs = ms(g.abierto, g.respondido || ahora);
   for (const t of tramos) if (!t.fin) Object.assign(t, { fin: fin || ultimo, abierto: !fin });

@@ -35,8 +35,9 @@ function createServer({ dir, context, codexRoot = path.join(os.homedir(), '.code
       const { model: m, error } = model.current();
       if (!m) throw new Error(error || 'No workflow loaded.');
       const key = url.searchParams.get('k');
-      const journal = readJournal(backlog, key, { data, profile });
-      return { ...ticketState(m, key, readTicket(backlog, key)), journal: sumarCodex(journal && proyectarJournal(journal), codexSessions(key, codexRoot)) };
+      const raw = readJournal(backlog, key, { data, profile });
+      const journal = sumarCodex(raw && proyectarJournal(raw), codexSessions(key, codexRoot));
+      return { ...ticketState(m, key, readTicket(backlog, key), journal), journal };
     }],
     ['GET', '/api/state', () => ({ ...hub.snapshot(), model: model.current() })],
     ['POST', '/api/messages', async (req) => {

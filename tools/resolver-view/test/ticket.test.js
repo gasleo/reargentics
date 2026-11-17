@@ -164,6 +164,31 @@ test('English contracts in resolver/: the intake names the path and actions use 
   assert.strictEqual(s.pasos.find((p) => p.id === '08').pesado, true);
 });
 
+test('journaled actions update the contract: a step waiting on an action stops waiting once it is done or discarded', () => {
+  const root = backlog({
+    'ABC-11/resolver/00-intake.json': { step: '00-intake', ticket: 'ABC-11', actions: { 'create-branch': 'pending-ok' }, global_confidence: 0.9, artifact: { path: 'path-2', steps: ['08', '12'] } },
+    'ABC-11/resolver/08-implement.json': { step: '08-implement', ticket: 'ABC-11', entities: [{ id: 'svc', actions: { merge: 'pending-ok' } }], actions: { push: 'pending-ok' }, global_confidence: 0.9, artifact: { result: 'waiting-ok' } },
+  });
+  const files = readTicket(root, 'ABC-11');
+  assert.deepStrictEqual(ticketState(workflow, 'ABC-11', files).pasos.map((p) => p.estado), ['esperando', 'esperando', 'pendiente']);
+
+  const journal = { acciones: [
+    { nombre: 'create-branch', paso: null, estado: 'done', desde: 't1' }, // emitted without --step
+    { nombre: 'push', paso: '08', estado: 'discarded', desde: 't2' },
+    { nombre: 'merge', paso: '08', estado: 'pending-ok', desde: 't3' }, // pending in the journal does not change anything
+  ] };
+  let s = ticketState(workflow, 'ABC-11', files, journal);
+  assert.deepStrictEqual(s.acciones.map((a) => [a.paso, a.nombre, a.estado]), [['00', 'create-branch', 'done'], ['08', 'push', 'discarded'], ['08', 'merge', 'pending-ok']]);
+  assert.deepStrictEqual(s.pasos.map((p) => p.estado), ['completo', 'esperando', 'pendiente']);
+
+  journal.acciones.push({ nombre: 'merge', paso: '08', estado: 'ok', desde: 't4' });
+  journal.acciones.splice(2, 1);
+  s = ticketState(workflow, 'ABC-11', files, journal);
+  assert.deepStrictEqual(s.pasos.map((p) => p.estado), ['completo', 'completo', 'siguiente']);
+  // another step's action with the same name is not touched
+  assert.strictEqual(ticketState(workflow, 'ABC-11', files, { acciones: [{ nombre: 'push', paso: '12', estado: 'done' }] }).pasos[1].estado, 'esperando');
+});
+
 test('a new-format intake without a step list activates every step of the first path', () => {
   const root = backlog({ 'ABC-6/resolver/00-intake.json': { step: '00-intake', ticket: 'ABC-6', global_confidence: 0.9 } });
   const s = ticketState(workflow, 'ABC-6', readTicket(root, 'ABC-6'));

@@ -10,7 +10,7 @@ const { mergeEvents, recortarSalida } = require('../web/worker');
 const fake = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rv-fake-')), 'step.js');
 fs.writeFileSync(fake, `
 const mode = process.env.FAKE_MODE || '';
-if (mode === 'none') { console.error('no worker runs for JMS2-1'); process.exit(1); }
+if (mode === 'none') { console.error('no worker runs for ABC-1'); process.exit(1); }
 if (mode === 'boom') { console.error('transcript unreadable'); process.exit(2); }
 console.log(JSON.stringify({ step: '08-implementar', attempt: 1, attempts: 1, finished: false, events: [], total: 0, stderr: '', args: process.argv.slice(2) }));
 `);
@@ -28,9 +28,9 @@ async function start() {
 test('/api/worker passes the filters to step.exe log', async (t) => {
   const { server, get } = await start();
   t.after(() => server.close());
-  const res = await get('/api/worker?k=JMS2-8242&step=08&attempt=2&since=5');
+  const res = await get('/api/worker?k=ABC-123&step=08&attempt=2&since=5');
   assert.strictEqual(res.status, 200);
-  assert.deepStrictEqual((await res.json()).args, ['log', '--ticket', 'JMS2-8242', '--profile', 'acme', '--step', '08', '--attempt', '2', '--since', '5', '--json']);
+  assert.deepStrictEqual((await res.json()).args, ['log', '--ticket', 'ABC-123', '--profile', 'acme', '--step', '08', '--attempt', '2', '--since', '5', '--json']);
   assert.deepStrictEqual((await (await get('/api/worker?k=ABC-1')).json()).args, ['log', '--ticket', 'ABC-1', '--profile', 'acme', '--json']);
 });
 

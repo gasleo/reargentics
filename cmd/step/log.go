@@ -250,7 +250,7 @@ func cmdLog(args []string, out io.Writer) error {
 	full := fs.Bool("full", false, "")
 	asJSON := fs.Bool("json", false, "")
 	since := fs.Int("since", 0, "")
-	// `step log JMS2-1 --follow`: the key may come first, before the flags.
+	// `step log ABC-1 --follow`: the key may come first, before the flags.
 	var key string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		key, args = strings.ToUpper(args[0]), args[1:]

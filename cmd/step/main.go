@@ -39,7 +39,8 @@ import (
 
 const usage = `usage:
   step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--dry-run]
-  step answer --ticket T --step NN --gate G --value V [--profile P]`
+  step answer --ticket T --step NN --gate G --value V [--profile P]
+  step log    --ticket T [--step NN] [--attempt N] [--profile P] [--follow] [--full] [--json] [--since K]`
 
 const maxLines = 15
 
@@ -141,6 +142,8 @@ func run(args []string, out io.Writer) (int, error) {
 		return cmdRun(args[1:], out)
 	case "answer":
 		return 0, cmdAnswer(args[1:], out)
+	case "log":
+		return 0, cmdLog(args[1:], out)
 	}
 	return 1, errors.New(usage)
 }
@@ -287,17 +290,20 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 	launch := time.Now()
 	cause := launchChild(name, cargs, added, t.cwd, prompt, base, *timeout)
 	st := evaluate(t, launch, cause, stateFile)
+	// Tells `step log` the attempt is over.
+	note(writeAtomic(base+".result.json", []byte(mustJSON(map[string]string{
+		"status": st.status, "cause": st.cause, "ended": time.Now().UTC().Format(time.RFC3339)})+"\n")))
 
 	var lines []string
 	lines = append(lines, fmt.Sprintf("step %s · attempt %d · %s %s %s", t.key(), attempt, *runner, model, s.Effort))
 	lines = append(lines, "status: "+st.status)
 	if st.status == "fail" {
 		lines = append(lines, "cause: "+st.cause)
-		lines = append(lines, "output: "+base+".out.jsonl, "+base+".err.txt")
 		note(emit("emit", "note", "--step", s.ID, "--data", mustJSON(map[string]any{"type": "step.fail", "cause": st.cause})))
 	} else {
 		lines = append(lines, "contract: "+t.contract)
 	}
+	lines = append(lines, fmt.Sprintf("log: step log --ticket %s --step %s --attempt %d", t.ticket, s.ID, attempt))
 	lines = append(lines, usageLine(st.state, *s.Budget.Context))
 	ids := make([]string, 0, len(st.gates))
 	for id := range st.gates {

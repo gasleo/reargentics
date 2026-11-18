@@ -242,7 +242,7 @@ function renderDetalle(d) {
 
   if (!c) {
     const texto = !p.aplica ? 'The intake left this step out of the path.' : p.estado === 'siguiente' ? 'This is the next step: it has no contract yet.' : 'It has not run yet.';
-    fill(el, ...cabecera, h('p', { class: 'vacio' }, texto), ejecucion(d, p.id), historial(d, p.id));
+    fill(el, ...cabecera, h('p', { class: 'vacio' }, texto), ejecucion(d, p.id), workerSection(p.id), historial(d, p.id));
     return;
   }
 
@@ -262,6 +262,7 @@ function renderDetalle(d) {
     h('p', { class: 'meta' }, `${c.archivo} · modified ${fecha(c.modificado)}`),
     kpis,
     ejecucion(d, p.id),
+    workerSection(p.id),
     c.alertas.length > 0 && h('div', {}, h('h3', {}, 'Alerts'), h('ul', {}, c.alertas.map((a) => h('li', {}, a)))),
     h('h3', {}, 'Decisions'),
     tablaRespuestas(c.respuestas),
@@ -284,6 +285,108 @@ function renderDetalle(d) {
     arbol(c.artefacto),
     historial(d, p.id),
   );
+}
+
+// ---------- worker panel ----------
+// What the step worker did (/api/worker). It keeps its own state and timer per (step, attempt), apart from
+// the page refresh: render() rebuilds the detail but the section node survives and is only reattached.
+const WORKER_POLL_MS = 2000;
+const worker = { el: h('section', { class: 'worker' }), cur: null };
+
+function workerSection(id) {
+  if (!worker.cur || worker.cur.step !== id) workerAbrir(id, null);
+  return worker.el;
+}
+
+function workerAbrir(step, attempt) {
+  if (worker.cur) clearTimeout(worker.cur.timer);
+  const w = { step, attempt, events: [], total: 0, meta: null, none: false, error: null, abiertos: new Set(), todos: false, timer: null, busy: false };
+  worker.cur = w;
+  workerPintar(w);
+  workerCargar(w);
+}
+
+async function workerCargar(w) {
+  if (w.busy || worker.cur !== w) return;
+  w.busy = true;
+  clearTimeout(w.timer);
+  w.timer = null;
+  try {
+    const q = new URLSearchParams({ k: state.key, step: w.step });
+    if (w.attempt !== null) q.set('attempt', w.attempt);
+    if (w.meta) q.set('since', w.total);
+    const res = await api(`/api/worker?${q}`);
+    if (worker.cur !== w) return;
+    w.error = null;
+    w.none = !!res.none;
+    if (!res.none) {
+      w.events = mergeEvents(w.events, res);
+      w.total = res.total;
+      w.meta = res;
+      if (w.attempt === null) w.attempt = res.attempt;
+    }
+  } catch (e) {
+    if (worker.cur !== w) return;
+    w.error = e.message;
+  } finally {
+    w.busy = false;
+  }
+  workerPintar(w);
+  workerAgendar(w);
+}
+
+// Polls while the run is open and the page is visible; the visibilitychange handler resumes it.
+function workerAgendar(w) {
+  if (worker.cur !== w || w.timer || document.visibilityState !== 'visible') return;
+  if (w.meta?.finished && !w.error) return;
+  if (w.none || w.error || w.meta) w.timer = setTimeout(() => workerCargar(w), WORKER_POLL_MS);
+}
+
+document.addEventListener('visibilitychange', () => {
+  const w = worker.cur;
+  if (w && document.visibilityState === 'visible' && !w.timer && !w.busy) workerCargar(w);
+});
+
+function workerPintar(w) {
+  const m = w.meta;
+  const cuerpo = [h('h3', {}, 'Worker')];
+  if (w.error) cuerpo.push(h('p', { class: 'vacio' }, w.error));
+  if (w.none) cuerpo.push(h('p', { class: 'vacio' }, 'No worker run for this step yet.'));
+  if (!m && !w.none && !w.error) cuerpo.push(h('p', { class: 'vacio' }, 'Loading…'));
+  if (m) {
+    const estado = m.finished ? [m.status || 'finished', m.cause && `: ${m.cause}`].filter(Boolean).join('') : 'running';
+    const tone = !m.finished ? 'process' : { done: 'success', waiting: 'warning', budget: 'warning', fail: 'error' }[m.status] || 'neutral';
+    cuerpo.push(h('div', { class: 'worker-cab' }, h('span', {}, `attempt ${m.attempt} of ${m.attempts}`), badge(estado, tone)));
+    if (m.attempts > 1) {
+      const botones = [];
+      for (let n = 1; n <= m.attempts; n++) botones.push(h('button', { class: 'ghost', 'aria-pressed': String(n === w.attempt), onclick: () => n !== w.attempt && workerAbrir(w.step, n) }, String(n)));
+      cuerpo.push(h('div', { class: 'worker-intentos' }, 'attempt', ...botones));
+    }
+    if (m.transcript) cuerpo.push(h('p', { class: 'meta' }, m.transcript));
+    const ocultos = w.todos ? 0 : Math.max(0, w.events.length - WORKER_MAX_EVENTS);
+    if (ocultos) cuerpo.push(h('button', { class: 'ghost', onclick: () => { w.todos = true; workerPintar(w); } }, `show earlier (${ocultos})`));
+    const lista = h('ol', { class: 'worker-eventos' });
+    w.events.forEach((ev, i) => i >= ocultos && lista.append(workerEvento(w, ev, i)));
+    cuerpo.push(lista);
+    if (!w.events.length) cuerpo.push(h('p', { class: 'vacio' }, 'No events yet.'));
+    if (m.stderr) cuerpo.push(h('h3', {}, 'stderr'), h('pre', { class: 'worker-salida' }, m.stderr));
+  }
+  fill(worker.el, ...cuerpo);
+}
+
+function workerEvento(w, ev, i) {
+  const hora = ev.ts ? new Date(ev.ts).toLocaleTimeString([], { hour12: false }) : '';
+  if (ev.kind === 'text') return h('li', { class: 'worker-ev worker-texto' }, h('span', { class: 'hora' }, hora), h('span', {}, `› ${ev.text}`));
+  const filas = [h('div', { class: 'worker-linea' }, h('span', { class: 'hora' }, hora), h('b', { class: ev.error ? 'error' : '' }, ev.error ? '✗ ' : '', ev.tool), h('code', { class: 'worker-entrada' }, ev.input ?? ''))];
+  if (ev.output === null || ev.output === undefined) filas.push(h('div', { class: 'meta' }, 'running…'));
+  else if (ev.output !== '') {
+    const abierto = w.abiertos.has(i);
+    const r = recortarSalida(ev.output, abierto);
+    filas.push(h('pre', { class: 'worker-salida' }, r.text));
+    if (r.recortado || abierto) filas.push(h('button', { class: 'ghost', onclick: () => { abierto ? w.abiertos.delete(i) : w.abiertos.add(i); workerPintar(w); } }, abierto ? 'collapse' : `show all (${r.lines} lines)`));
+    if (ev.truncated) filas.push(h('div', { class: 'meta' }, '(output cut at 20000 chars)'));
+  }
+  return h('li', { class: 'worker-ev', 'data-error': ev.error ? 'true' : null }, ...filas);
 }
 
 // What the journal recorded for the step: attempts, time and the agents that ran in it.

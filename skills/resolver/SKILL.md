@@ -44,16 +44,16 @@ Say in one line which step runs and why.
 {{reargentics}}/bin/step.exe run --ticket <TICKET> --step <NN>
 ```
 
-It prints at most 15 lines: status, contract path, usage against the budget, waiting gates and pending items. Act on the status:
+It prints at most 15 lines: status, contract path, usage against the budget, waiting gates, pending items and a `log:` line. Before launching, tell the user they can watch the worker live with `{{reargentics}}/bin/step.exe log --ticket <TICKET> --follow` in a terminal, or in the viewer's step detail ("Worker"). Act on the status:
 
 | Status | What to do |
 |---|---|
 | `done` | Show the summary: answers outside what was expected, pending actions, next step. Stop: the next step runs when the user asks |
 | `waiting` | Ask the user the gates it lists, in one batch of at most three questions, with the options it gives. Record each answer with `step.exe answer --ticket <TICKET> --step <NN> --gate <id> --value "<answer>"`, then run the step again |
 | `budget` | The worker stopped at its budget with `pending` filled. Show what is pending and offer to continue it in a new worker (`step run` again) or to split the work |
-| `fail` | Show the cause from the output. Offer to retry once; a second failure with the same cause is a block: `journal.exe emit block` and stop |
+| `fail` | Show the cause and the `log:` command from the output. Offer to retry once; a second failure with the same cause is a block: `journal.exe emit block` and stop |
 
-Never run a step's work yourself to avoid a worker, and never read the run files under `data/` unless the user asks why a step failed.
+Never run a step's work yourself to avoid a worker. Do not read the run files under `data/` or the worker's log into the conversation unless the user asks why a step failed; then run the `log:` command (without `--full`) and quote only the lines that explain it.
 
 ## Outbound actions
 

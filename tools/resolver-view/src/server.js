@@ -2,6 +2,7 @@
 // Local server of the viewer: serves the UI, pushes state over SSE and acts as a mailbox between the
 // browser and the agent session. No dependencies: Node's http.
 const http = require('http');
+const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,9 +17,14 @@ const { resolveContext, stateDir } = require('./config');
 const WEB = path.join(__dirname, '..', 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const MAX_WAIT_MS = 30000;
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const WORKER_KEY = /^[A-Za-z0-9_-]+$/;
+const WORKER_STEP = /^[0-9]{2}[a-z]?$/;
+const WORKER_INT = /^[0-9]+$/;
 
 // `context` = { profile, backlog, workflow, data } as resolved by config.resolveContext.
-function createServer({ dir, context, codexRoot = path.join(os.homedir(), '.codex', 'sessions'), token = crypto.randomBytes(16).toString('hex') } = {}) {
+// `stepBin` = [cmd, ...prefixArgs] of step.exe; tests pass a fake.
+function createServer({ dir, context, codexRoot = path.join(os.homedir(), '.codex', 'sessions'), stepBin = [path.join(REPO_ROOT, 'bin', 'step.exe')], token = crypto.randomBytes(16).toString('hex') } = {}) {
   const { backlog, workflow, data, profile } = context;
   const hub = new Hub({ dir });
   const model = watchModel(workflow, (m) => hub.emit('model', m));
@@ -39,6 +45,7 @@ function createServer({ dir, context, codexRoot = path.join(os.homedir(), '.code
       const journal = sumarCodex(raw && proyectarJournal(raw), codexSessions(key, codexRoot));
       return { ...ticketState(m, key, readTicket(backlog, key), journal), journal };
     }],
+    ['GET', '/api/worker', (req, url) => worker(url, stepBin, profile)],
     ['GET', '/api/state', () => ({ ...hub.snapshot(), model: model.current() })],
     ['POST', '/api/messages', async (req) => {
       const { text, replyTo } = await readBody(req);
@@ -66,7 +73,7 @@ function createServer({ dir, context, codexRoot = path.join(os.homedir(), '.code
       try {
         return send(res, 200, await route[2](req, url));
       } catch (e) {
-        return send(res, 400, { error: e.message });
+        return send(res, e.status || 400, { error: e.message });
       }
     }
 
@@ -80,6 +87,39 @@ function createServer({ dir, context, codexRoot = path.join(os.homedir(), '.code
 
   server.on('close', () => model.close());
   return { server, hub, token };
+}
+
+// What the step worker did, read by step.exe from its transcript. Exit 1 = the ticket has no runs yet.
+function worker(url, stepBin, profile) {
+  const q = (name) => url.searchParams.get(name);
+  const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
+  const key = q('k');
+  if (!key || !WORKER_KEY.test(key)) throw bad('Invalid ticket key.');
+  const args = ['log', '--ticket', key, '--profile', profile];
+  if (q('step') !== null) {
+    if (!WORKER_STEP.test(q('step'))) throw bad('Invalid step.');
+    args.push('--step', q('step'));
+  }
+  for (const name of ['attempt', 'since']) {
+    if (q(name) === null) continue;
+    if (!WORKER_INT.test(q(name))) throw bad(`Invalid ${name}.`);
+    args.push(`--${name}`, q(name));
+  }
+  args.push('--json');
+  const [cmd, ...prefix] = [].concat(stepBin);
+  return new Promise((resolve, reject) => {
+    execFile(cmd, [...prefix, ...args], { timeout: 15000, maxBuffer: 20 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) {
+        if (err.code === 1 && /no .*runs?/i.test(stderr)) return resolve({ none: true });
+        return reject(bad(stderr.trim() || err.message, 502));
+      }
+      try {
+        resolve(JSON.parse(stdout));
+      } catch {
+        reject(bad('step.exe returned invalid JSON.', 502));
+      }
+    });
+  });
 }
 
 function events(req, res, hub, model) {

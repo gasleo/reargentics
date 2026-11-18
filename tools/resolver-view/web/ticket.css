@@ -84,3 +84,19 @@ dl.arbol ul { margin: 0; padding-left: 18px; }
 .linea .eje { fill: var(--ink-faint); }
 .linea .leyenda { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
 .paso .jr { font-size: 10px; color: var(--status-process); font-weight: 650; }
+
+/* Worker panel: what the step worker did, tool call by tool call. */
+.worker .worker-cab { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+.worker .worker-intentos { display: flex; gap: 4px; align-items: center; color: var(--ink-soft); font-size: 12px; margin: 4px 0; }
+.worker .worker-intentos button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--status-process); }
+.worker-eventos { list-style: none; margin: 8px 0 0; padding: 0; }
+.worker-ev { padding: 5px 0; border-bottom: 1px solid var(--rule); min-width: 0; }
+.worker-ev[data-error="true"] { border-left: 3px solid var(--status-error); padding-left: 8px; }
+.worker-ev .error { color: var(--status-error); }
+.worker-ev .hora { font: 11px var(--font-mono); color: var(--ink-faint); margin-right: 8px; }
+.worker-linea { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.worker-linea .hora { margin-right: 0; flex: none; }
+.worker-linea b { flex: none; font-size: 12.5px; }
+.worker-entrada { font: 12px var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.worker-salida { font: 11.5px/1.4 var(--font-mono); margin: 4px 0 2px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--rule); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+.worker-texto { color: var(--ink-soft); }

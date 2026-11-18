@@ -44,7 +44,7 @@ Say in one line which step runs and why.
 {{reargentics}}/bin/step.exe run --ticket <TICKET> --step <NN>
 ```
 
-It prints at most 15 lines: status, contract path, usage against the budget, waiting gates, pending items and a `log:` line. Before launching, tell the user they can watch the worker live with `{{reargentics}}/bin/step.exe log --ticket <TICKET> --follow` in a terminal, or in the viewer's step detail ("Worker"). Act on the status:
+It prints at most 15 lines: status, contract path, usage against the budget, waiting gates, pending items and a `log:` line. Before launching, tell the user they can watch the worker live with `step log <TICKET> --follow` from any terminal (`bin/` is on their PATH; `doctor` says if not), or in the viewer's step detail ("Worker"). Act on the status:
 
 | Status | What to do |
 |---|---|

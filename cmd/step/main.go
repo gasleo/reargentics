@@ -40,7 +40,8 @@ import (
 const usage = `usage:
   step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--dry-run]
   step answer --ticket T --step NN --gate G --value V [--profile P]
-  step log    --ticket T [--step NN] [--attempt N] [--profile P] [--follow] [--full] [--json] [--since K]`
+  step log    [T | --ticket T] [--step NN] [--attempt N] [--profile P] [--follow] [--full] [--json] [--since K]
+              without a ticket: the latest worker run of any ticket`
 
 const maxLines = 15
 

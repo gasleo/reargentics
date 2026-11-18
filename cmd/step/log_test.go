@@ -55,7 +55,7 @@ func TestLogSelection(t *testing.T) {
 	}
 	// the dry run is the newest file but is not an attempt
 	out, err := e.runLog(t)
-	if err != nil || !strings.HasPrefix(out, "01-plan · attempt 2 · running\n") {
+	if err != nil || !strings.HasPrefix(out, "01-plan · attempt 2 · running · T-1\n") {
 		t.Fatalf("latest: %q %v", out, err)
 	}
 	if out, _ = e.runLog(t, "--step", "01", "--attempt", "1"); !strings.HasPrefix(out, "01-plan · attempt 1 · ended") { // attempt 2 exists
@@ -93,7 +93,7 @@ func TestLogText(t *testing.T) {
 		t.Errorf("--full:\n%s", full)
 	}
 	w(t, base+".result.json", `{"status":"fail","cause":"no contract written","ended":"x"}`)
-	if out, _ = e.runLog(t, "--step", "01"); !strings.HasPrefix(out, "01-plan · attempt 1 · fail: no contract written\n") {
+	if out, _ = e.runLog(t, "--step", "01"); !strings.HasPrefix(out, "01-plan · attempt 1 · fail: no contract written · T-1\n") {
 		t.Errorf("finished header: %q", out)
 	}
 }
@@ -234,5 +234,33 @@ func TestLogEndedWithoutResult(t *testing.T) {
 		if out, _ := e.runLog(t, "--step", "01"); !strings.Contains(out, "· ended") {
 			t.Errorf("%s: not ended\n%s", final, out)
 		}
+	}
+}
+
+// From any directory: the key alone finds its profile by ticket pattern, and
+// no key at all shows the latest run of any ticket.
+func TestLogFromAnywhere(t *testing.T) {
+	e := setup(t)
+	slash := filepath.ToSlash
+	w(t, filepath.Join(e.root, "rg", "config.json"), `{"schema":1,"vault":{"root":"`+slash(filepath.Join(e.root, "vault"))+`"},"data":"`+
+		slash(filepath.Join(e.root, "data"))+`","profiles":{"p":{"main":"pm","ticketPattern":"T-[0-9]+"}},"active":["p"]}`)
+	t.Chdir(t.TempDir())
+	e.attempt(t, "01-plan", 1, callLine)
+	old := filepath.Join(e.root, "data", "p", "runs", "T-2", "00-intake.1.prompt.md")
+	w(t, old, "prompt")
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := cmdLog([]string{"t-1", "--step", "01"}, &out); err != nil || !strings.HasPrefix(out.String(), "01-plan · attempt 1") {
+		t.Errorf("positional key: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := cmdLog(nil, &out); err != nil || !strings.HasPrefix(out.String(), "01-plan · attempt 1") {
+		t.Errorf("latest of any ticket: %v\n%s", err, out.String())
+	}
+	if err := cmdLog([]string{"OTHER-1"}, &out); err == nil || !strings.Contains(err.Error(), "no profile for OTHER-1") {
+		t.Errorf("unknown key: %v", err)
 	}
 }

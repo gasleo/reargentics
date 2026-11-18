@@ -35,29 +35,60 @@ type attemptRef struct {
 	base     string
 }
 
-// runsDir finds the ticket's run folder: the profile comes from --profile or
-// the cwd, the folder from the config, like `step run`. It needs no workflow.
-func runsDir(profile, ticket string) (string, error) {
-	if ticket == "" {
-		return "", errors.New("--ticket is required")
-	}
+// runsDir finds the ticket's run folder, from any directory: the profile comes
+// from --profile, the cwd, or the active profile whose ticket pattern matches
+// the key. Without a ticket, the most recent run of any ticket. It needs no
+// workflow.
+func runsDir(profile, ticket string) (dir, key string, err error) {
 	c, err := config.Load()
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	if ticket == "" {
+		return latestRun(c, profile)
 	}
 	if profile == "" {
 		cwd, _ := os.Getwd()
 		cwd, _ = filepath.Abs(cwd)
-		p, ok := c.ProfileForCwd(cwd)
-		if !ok {
-			return "", fmt.Errorf("no profile for %s: use --profile", cwd)
+		profile, _ = c.ProfileForCwd(cwd)
+	}
+	if profile == "" {
+		for _, id := range c.Active {
+			if re := c.TicketPattern(id); re != nil && re.FindString(ticket) == ticket {
+				profile = id
+				break
+			}
 		}
-		profile = p
+	}
+	if profile == "" {
+		return "", "", fmt.Errorf("no profile for %s: use --profile", ticket)
 	}
 	if _, ok := c.Profiles[profile]; !ok {
-		return "", fmt.Errorf("profile %s is not defined", profile)
+		return "", "", fmt.Errorf("profile %s is not defined", profile)
 	}
-	return filepath.Join(c.DataDir(), profile, "runs", ticket), nil
+	return filepath.Join(c.DataDir(), profile, "runs", ticket), ticket, nil
+}
+
+// latestRun is the ticket folder holding the most recently written prompt,
+// across the active profiles (or only the given one).
+func latestRun(c *config.Config, profile string) (dir, key string, err error) {
+	profiles := c.Active
+	if profile != "" {
+		profiles = []string{profile}
+	}
+	var newest time.Time
+	for _, id := range profiles {
+		prompts, _ := filepath.Glob(filepath.Join(c.DataDir(), id, "runs", "*", "*.prompt.md"))
+		for _, p := range prompts {
+			if fi, err := os.Stat(p); err == nil && fi.ModTime().After(newest) {
+				newest, dir = fi.ModTime(), filepath.Dir(p)
+			}
+		}
+	}
+	if dir == "" {
+		return "", "", errors.New("no worker runs yet")
+	}
+	return dir, filepath.Base(dir), nil
 }
 
 // pickAttempt chooses the run to show: with a step, its highest attempt (or
@@ -219,14 +250,22 @@ func cmdLog(args []string, out io.Writer) error {
 	full := fs.Bool("full", false, "")
 	asJSON := fs.Bool("json", false, "")
 	since := fs.Int("since", 0, "")
+	// `step log JMS2-1 --follow`: the key may come first, before the flags.
+	var key string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		key, args = strings.ToUpper(args[0]), args[1:]
+	}
 	if err := fs.Parse(args); err != nil {
 		return errors.New(usage)
 	}
-	dir, err := runsDir(*profile, *ticket)
+	if *ticket == "" {
+		*ticket = key
+	}
+	dir, tk, err := runsDir(*profile, *ticket)
 	if err != nil {
 		return err
 	}
-	ref, err := pickAttempt(dir, *ticket, *stepID, *attempt)
+	ref, err := pickAttempt(dir, tk, *stepID, *attempt)
 	if err != nil {
 		return err
 	}
@@ -237,7 +276,7 @@ func cmdLog(args []string, out io.Writer) error {
 	if *asJSON {
 		return writeLogJSON(out, ref, snap, *since)
 	}
-	fmt.Fprintf(out, "%s · attempt %d · %s\n", ref.key, ref.n, snap.label())
+	fmt.Fprintf(out, "%s · attempt %d · %s · %s\n", ref.key, ref.n, snap.label(), tk)
 	if snap.transcript == "" {
 		fmt.Fprintln(out, "transcript: (none yet)")
 	} else {

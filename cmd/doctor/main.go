@@ -19,6 +19,7 @@ import (
 	"reargentics/internal/config"
 	"reargentics/internal/hookerr"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -126,6 +127,19 @@ func checkBinaries(r *report, dir string) {
 		return
 	}
 	r.line("OK", "binaries: %d in %s", len(binaries), dir)
+	checkPath(r, dir, os.Getenv("PATH"))
+}
+
+// checkPath: hooks call the binaries by full path, but a person runs
+// `step log` from any directory, which needs bin on PATH.
+func checkPath(r *report, dir, path string) {
+	for _, p := range filepath.SplitList(path) {
+		if p != "" && strings.EqualFold(filepath.Clean(p), filepath.Clean(dir)) {
+			r.line("OK", "PATH: includes %s", dir)
+			return
+		}
+	}
+	r.line("WARN", "PATH: %s is missing, so `step log` and the other tools need their full path (see README, Install)", dir)
 }
 
 // checkHookErrors counts the errors of the last week per tool.

@@ -75,3 +75,17 @@ func TestDoctorWithoutConfig(t *testing.T) {
 		t.Errorf("should have failed without config:\n%s", out.String())
 	}
 }
+
+func TestDoctorPath(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "bin")
+	for _, c := range []struct{ path, want string }{
+		{strings.Join([]string{"x", bin + string(filepath.Separator)}, string(filepath.ListSeparator)), "OK   PATH: includes"},
+		{"x", "WARN PATH:"},
+	} {
+		var out bytes.Buffer
+		checkPath(&report{w: &out}, bin, c.path)
+		if !strings.HasPrefix(out.String(), c.want) {
+			t.Errorf("%q: got %q", c.path, out.String())
+		}
+	}
+}

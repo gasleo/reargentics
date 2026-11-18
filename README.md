@@ -39,6 +39,8 @@ node scripts/sync-agents.mjs --check              # fails if anything is stale o
 
 Create `~/.reargentics/config.json` first (see `docs/architecture.md` for the schema) with at least a vault root and one profile.
 
+Add `bin/` to your user `PATH` so the tools run from any directory (on Windows: `[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path','User') + ';<repo>\bin', 'User')`, then open a new terminal). `doctor` warns when it is missing. For example, `step log ABC-123 --follow` shows live what the worker of a resolver step is doing, and `step log` alone shows the latest worker run of any ticket.
+
 ## Build
 
 `scripts/build.sh` compiles every `cmd/<name>` into `bin/<name>.exe` with `go build -trimpath -ldflags "-s -w"`. Binaries are not versioned.

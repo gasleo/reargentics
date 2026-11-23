@@ -10,7 +10,7 @@
 //   resolver-view focus --clear
 //   resolver-view wait                      blocks until a message arrives from the browser and prints it
 //   resolver-view status ABC-123 [--json]   ticket state (contracts + journal), no server needed
-//   resolver-view preflight ABC-123         binaries, credentials and MCP the run will need; exit 1 if a blocking one is missing
+//   resolver-view preflight ABC-123 [--step NN]   binaries, credentials and MCP the run (or that step) will need; exit 1 if a blocking one is missing
 // Where things are read from: `$REARGENTICS_HOME/config.json` (default `~/.reargentics/config.json`).
 // Options for status, preflight and open: --profile <id>, --backlog <dir>, --workflow <dir>, --data <dir>.
 const fs = require('fs');
@@ -20,7 +20,7 @@ const { readTicket, ticketState } = require('./ticket');
 const { readJournal, proyectarJournal, duracion, miles } = require('./journal');
 const { loadWorkflow } = require('./workflow');
 const { resolveContext, stateDir } = require('./config');
-const { preflight, loadPreflight, loadTicketFile, format, pendingSteps } = require('./preflight');
+const { preflight, loadPreflight, loadTicketFile, format, stepsToCheck } = require('./preflight');
 
 const dir = stateDir();
 const out = (msg) => process.stdout.write(`${msg}\n`);
@@ -197,7 +197,8 @@ const commands = {
 
   async preflight(args) {
     const key = (args.find((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--'))) || '').toUpperCase();
-    if (!key) return fail('Usage: resolver-view preflight ABC-123');
+    if (!key) return fail('Usage: resolver-view preflight ABC-123 [--step NN]');
+    const only = flag(args, 'step');
     const ctx = contextFrom(args, key);
     let file;
     let pre;
@@ -208,7 +209,7 @@ const commands = {
       return fail(`preflight failed: ${e.message}`);
     }
     const state = file.nuevo ? null : ticketState(loadWorkflow(ctx.workflow), key, file.ticket);
-    const r = preflight({ spec: pre.spec, steps: pendingSteps(state), intake: file.intake, nuevo: file.nuevo });
+    const r = preflight({ spec: pre.spec, steps: stepsToCheck(state, only), intake: file.intake, nuevo: file.nuevo });
     out(format(r, { missing: pre.missing }));
     if (!r.ok) process.exitCode = 1;
   },

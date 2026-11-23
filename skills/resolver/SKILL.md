@@ -24,7 +24,7 @@ Without a ticket, ask which one. Normalize the key to upper case.
 
 1. **Time tracking**: `{{reargentics}}/bin/topic.exe "<KEY>" --note "<summary>"` with the key hours are logged against (the profile says which). Silently.
 2. **Journal**: `{{reargentics}}/bin/journal.exe start --ticket <TICKET>` (add `--profile <id>` if given). It opens or resumes the run; workers write to it through `step`.
-3. **Preflight**: `node {{reargentics}}/tools/resolver-view/src/cli.js preflight <TICKET>`. Non-zero: `journal.exe emit block --data '{"cause":"environment","detail":"preflight: <what>"}'` and stop until it passes.
+3. **Preflight** (informational): `node {{reargentics}}/tools/resolver-view/src/cli.js preflight <TICKET>`. Show the result and go on, even if it is non-zero: it checks every pending step, so a credential only a later step needs must not stop this one. Each `step run` checks only its own step and blocks by itself.
 4. **State**: `node {{reargentics}}/tools/resolver-view/src/cli.js status <TICKET>`. With `--status`, show it and stop.
 
 ## Decide the next step
@@ -44,7 +44,7 @@ Say in one line which step runs and why.
 {{reargentics}}/bin/step.exe run --ticket <TICKET> --step <NN>
 ```
 
-It prints at most 15 lines: status, contract path, usage against the budget, waiting gates, pending items and a `log:` line. Before launching, tell the user they can watch the worker live with `step log <TICKET> --follow` from any terminal (`bin/` is on their PATH; `doctor` says if not), or in the viewer's step detail ("Worker"). Act on the status:
+It prints at most 15 lines (a `blocked` run prints at most 6 lines of the preflight): status, contract path, usage against the budget, waiting gates, pending items and a `log:` line. Before launching, tell the user they can watch the worker live with `step log <TICKET> --follow` from any terminal (`bin/` is on their PATH; `doctor` says if not), or in the viewer's step detail ("Worker"). Act on the status:
 
 | Status | What to do |
 |---|---|
@@ -52,6 +52,7 @@ It prints at most 15 lines: status, contract path, usage against the budget, wai
 | `waiting` | Ask the user the gates it lists, in one batch of at most three questions, with the options it gives. Record each answer with `step.exe answer --ticket <TICKET> --step <NN> --gate <id> --value "<answer>"`, then run the step again |
 | `budget` | The worker stopped at its budget with `pending` filled. Show what is pending and offer to continue it in a new worker (`step run` again) or to split the work |
 | `partial` | The worker ended without a waiting gate and within budget, but left `pending` work. Same handling as `budget`: show what is pending and offer to continue it in a new worker or to split the work |
+| `blocked` | The step's preflight failed and no worker was launched; `step run` already journaled the `block`. Show the cause and the lines it prints, tell the user what to fix (credential, binary, repo), and run the step again when it is fixed |
 | `fail` | Show the cause and the `log:` command from the output. Offer to retry once; a second failure with the same cause is a block: `journal.exe emit block` and stop |
 
 **New context for a step already run.** When the user brings something that changes a step's contract after it was written (a decision, a new document, evidence gathered outside the worker), rerunning the step alone is not enough: the worker only revisits the repo. Write that context to a file in your scratch space (what changed, the decision, and the ticket-folder paths to read) and rerun with `step.exe run --ticket <TICKET> --step <NN> --context <file>`; the launcher puts it in the worker's prompt and journals it. Then check the new contract reflects it. `step answer` only takes gates the worker left `waiting`.

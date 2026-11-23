@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { preflight, format, envKeys, pendingSteps, valuesAt, loadPreflight, loadTicketFile } = require('../src/preflight');
+const { preflight, format, envKeys, pendingSteps, stepsToCheck, valuesAt, loadPreflight, loadTicketFile } = require('../src/preflight');
 
 const ROOT = path.join('X:', 'product');
 const J = (...p) => path.join(ROOT, ...p);
@@ -130,6 +130,16 @@ test('pendingSteps takes the steps still to run', () => {
   const state = { pasos: [{ id: '00', estado: 'completo' }, { id: '03', estado: 'atencion' }, { id: '07', estado: 'no-aplica' }, { id: '09', estado: 'esperando' }] };
   assert.deepStrictEqual(pendingSteps(state), ['09']);
   assert.deepStrictEqual(pendingSteps(null), []);
+});
+
+test('--step narrows the check to that step: a credential only step 13 needs does not block step 00', () => {
+  const state = { pasos: [{ id: '00', estado: 'siguiente' }, { id: '13', estado: 'pendiente' }] };
+  assert.deepStrictEqual(stepsToCheck(state, undefined), ['00', '13']);
+  assert.deepStrictEqual(stepsToCheck(state, '00'), ['00']);
+  assert.deepStrictEqual(stepsToCheck(null, '13'), ['13']);
+  const noEnv = sys({ bins: { git: ['git'] }, files: { [J('tokenfile')]: 'x' }, runs: { 'git credential': { ok: true, out: 'password=x' } } });
+  assert.strictEqual(preflight({ spec: { env: spec.env }, steps: stepsToCheck(state, '00'), sys: noEnv }).ok, true);
+  assert.strictEqual(preflight({ spec: { env: spec.env }, steps: stepsToCheck(state, '13'), sys: noEnv }).ok, false);
 });
 
 test('repos: reads artifact.repos[].local, expands ~ and detects the package manager from the lockfile', () => {

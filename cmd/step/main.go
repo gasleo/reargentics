@@ -13,7 +13,10 @@
 // coordinator's environment, so they land in the coordinator's run. Run files
 // (prompt, budget state, raw output) live in data, not in the vault.
 //
-// Exit codes: 0 done, waiting, budget and partial; 1 fail or any error.
+// Before launching, the viewer's preflight checks what this step needs; if it
+// fails the status is blocked and no worker runs.
+//
+// Exit codes: 0 done, waiting, budget and partial; 1 fail, blocked or any error.
 //
 // Build:
 //
@@ -31,6 +34,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reargentics/internal/config"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +48,9 @@ const usage = `usage:
               without a ticket: the latest worker run of any ticket`
 
 const maxLines = 15
+
+// maxPreflight caps the preflight lines `step run` prints when it blocks.
+const maxPreflight = 6
 
 // workerHeader opens every worker prompt. Placeholders are {{...}}.
 const workerHeader = `You run step {{id}} {{name}} of ticket {{ticket}} and only that step.
@@ -249,6 +256,23 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 	if !*dry {
 		if _, err := os.Stat(pointer); err != nil {
 			return 1, fmt.Errorf("no active run in this session: run journal start --ticket %s first", t.ticket)
+		}
+	}
+
+	if !*dry {
+		if lines := preflight(t, *profile); len(lines) > 0 {
+			detail := strings.Join(strings.Fields(lines[0]), " ")
+			note := emit("emit", "block", "--step", s.ID, "--data", mustJSON(map[string]any{
+				"cause": "environment", "detail": "preflight step " + s.ID + ": " + detail}))
+			if len(lines) > maxPreflight {
+				lines = lines[:maxPreflight]
+			}
+			msg := fmt.Sprintf("step %s\nstatus: blocked\ncause: preflight failed\n%s", t.key(), strings.Join(lines, "\n"))
+			if note != nil {
+				msg += "\njournal: " + note.Error()
+			}
+			fmt.Fprintln(out, msg)
+			return 1, nil
 		}
 	}
 
@@ -615,6 +639,53 @@ func evaluate(t *target, launch time.Time, cause, stateFile string) result {
 	r.status = "done"
 	return r
 }
+
+// preflight is replaceable in tests.
+var preflight = runPreflight
+
+// runPreflight checks what this one step needs (the viewer's preflight with
+// --step) and returns the lines that explain a failure, none if it passes.
+func runPreflight(t *target, profile string) []string {
+	script := filepath.Join(filepath.Dir(binDir()), "tools", "resolver-view", "src", "cli.js")
+	node, err := lookPath("node")
+	if err != nil {
+		return []string{"preflight unavailable: node not found"}
+	}
+	if _, err := os.Stat(script); err != nil {
+		return []string{"preflight unavailable: script not found (" + script + ")"}
+	}
+	args := []string{script, "preflight", t.ticket, "--step", t.step().ID}
+	if profile != "" {
+		args = append(args, "--profile", profile)
+	}
+	var buf bytes.Buffer
+	cmd := exec.Command(node, args...)
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	err = cmd.Run()
+	if err == nil {
+		return nil
+	}
+	var all, missing []string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if l = strings.TrimRight(l, "\r "); strings.TrimSpace(l) == "" {
+			continue
+		}
+		all = append(all, l)
+		if missingRow.MatchString(l) {
+			missing = append(missing, l)
+		}
+	}
+	if len(missing) > 0 {
+		return missing
+	}
+	if len(all) == 0 {
+		return []string{"preflight failed: " + err.Error()}
+	}
+	return all
+}
+
+// missingRow matches a blocking row of the preflight table.
+var missingRow = regexp.MustCompile(`\s{2,}missing\s`)
 
 // validate is replaceable in tests.
 var validate = validateContract

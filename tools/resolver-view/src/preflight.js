@@ -43,6 +43,8 @@ function envKeys(text) {
 
 // Steps still to run, from the ticket state.
 const pendingSteps = (state) => (state ? state.pasos.filter((p) => p.aplica !== false && !['no-aplica', 'completo', 'atencion'].includes(p.estado)).map((p) => p.id) : []);
+// `only` (--step NN) narrows the check to that one step: a credential only step 13 needs must not block step 00.
+const stepsToCheck = (state, only) => (only ? [only] : pendingSteps(state));
 
 // Values at a path like `artifact.repos[].local` of the intake contract (internal keys are the
 // legacy ones, so the English first segments are aliased).
@@ -169,4 +171,4 @@ function format({ filas, ok, nuevo }, { missing = false } = {}) {
   return lines.join('\n');
 }
 
-module.exports = { preflight, loadPreflight, loadTicketFile, format, envKeys, pendingSteps, valuesAt };
+module.exports = { preflight, loadPreflight, loadTicketFile, format, envKeys, pendingSteps, stepsToCheck, valuesAt };

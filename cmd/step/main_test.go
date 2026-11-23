@@ -82,13 +82,15 @@ func setup(t *testing.T) *env {
 	oldCmd, oldBin, oldEmit, oldValidate := newCommand, binDir, emit, validate
 	newCommand = fakeCommand
 	validate = func(*target) string { return "" }
+	oldPre := preflight
+	preflight = func(*target, string) []string { return nil }
 	binDir = func() string { return filepath.Join(root, "bin") }
 	emit = func(args ...string) error {
 		events = append(events, args)
 		return nil
 	}
 	launched, events, fakeContract, fakeState = nil, nil, "", ""
-	t.Cleanup(func() { newCommand, binDir, emit, validate = oldCmd, oldBin, oldEmit, oldValidate })
+	t.Cleanup(func() { newCommand, binDir, emit, validate, preflight = oldCmd, oldBin, oldEmit, oldValidate, oldPre })
 
 	e := &env{root: root, wf: wf}
 	e.ticket = filepath.Join(root, "vault", "pm", "backlog", "T-1")

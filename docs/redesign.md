@@ -35,7 +35,8 @@ Each step runs as a **fresh worker** launched by the engine, with only:
 - the step note,
 - the previous contract (and the ones the step note names),
 - the common brief,
-- the step's model, effort and budget from `workflow.json`.
+- the step's model, effort and budget from `workflow.json`,
+- on a rerun, the context the coordinator passes with `step run --context <file>`: what the user brought after the contract was written (a decision, a new document in the ticket folder). Without it a rerun only revisits the repo and repeats the previous attempt; `step answer` only takes gates left `waiting`.
 
 The worker writes its contract and ends. If a gate needs the user, the worker writes the question into the contract (`gates.<id>.status: "waiting"`) and ends; the coordinator asks, records the answer and launches a new worker for the same step, which resumes from the contract.
 

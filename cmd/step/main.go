@@ -38,7 +38,7 @@ import (
 )
 
 const usage = `usage:
-  step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--dry-run]
+  step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--context FILE] [--dry-run]
   step answer --ticket T --step NN --gate G --value V [--profile P]
   step log    [T | --ticket T] [--step NN] [--attempt N] [--profile P] [--follow] [--full] [--json] [--since K]
               without a ticket: the latest worker run of any ticket`
@@ -209,6 +209,7 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 	runner := fs.String("runner", "", "")
 	cwd := fs.String("cwd", "", "")
 	timeout := fs.Duration("timeout", 90*time.Minute, "")
+	contextFile := fs.String("context", "", "")
 	dry := fs.Bool("dry-run", false, "")
 	if err := fs.Parse(args); err != nil {
 		return 1, errors.New(usage)
@@ -216,6 +217,16 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 	t, err := resolve(*profile, *ticket, *stepID, *cwd)
 	if err != nil {
 		return 1, err
+	}
+	extra := ""
+	if *contextFile != "" {
+		b, err := os.ReadFile(*contextFile)
+		if err != nil {
+			return 1, fmt.Errorf("--context: %w", err)
+		}
+		if extra = strings.TrimSpace(string(b)); extra == "" {
+			return 1, fmt.Errorf("--context: %s is empty", *contextFile)
+		}
 	}
 	s := t.step()
 	if s.Model == "" || s.Effort == "" || s.Budget == nil || s.Budget.Context == nil || s.Budget.Calls == nil {
@@ -257,7 +268,7 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 			return 1, err
 		}
 	}
-	prompt, err := buildPrompt(t, s)
+	prompt, err := buildPrompt(t, s, extra)
 	if err != nil {
 		return 1, err
 	}
@@ -287,6 +298,10 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 	}
 	note(emit("emit", "step.start", "--step", s.ID, "--data", mustJSON(map[string]any{
 		"attempt": attempt, "runner": *runner, "model": model, "effort": s.Effort})))
+	if extra != "" {
+		note(emit("emit", "note", "--step", s.ID, "--data", mustJSON(map[string]any{
+			"type": "step.context", "attempt": attempt, "text": extra})))
+	}
 
 	launch := time.Now()
 	cause := launchChild(name, cargs, added, t.cwd, prompt, base, *timeout)
@@ -429,8 +444,9 @@ func readOpt(p string) (string, bool) {
 func fenced(b string) string { return "```json\n" + strings.TrimSpace(b) + "\n```\n" }
 
 // buildPrompt composes the worker prompt: header, brief, contract extensions,
-// step note, this step's contract, the previous contract, the others by path.
-func buildPrompt(t *target, s stepDef) (string, error) {
+// step note, this step's contract, the coordinator's new context, the previous
+// contract, the others by path.
+func buildPrompt(t *target, s stepDef, extra string) (string, error) {
 	var sb strings.Builder
 	abs, _ := filepath.Abs(t.contract)
 	header := strings.NewReplacer(
@@ -456,6 +472,12 @@ func buildPrompt(t *target, s stepDef) (string, error) {
 	}
 	if body, ok := readOpt(t.contract); ok {
 		sb.WriteString("## This step's contract\n\n" + fenced(body) + "\n")
+	}
+	// A rerun otherwise only revisits the repo: what the user brought after the
+	// contract was written (decisions, evidence, files in the ticket folder)
+	// reaches the worker only through here.
+	if extra != "" {
+		sb.WriteString("## New context from the coordinator\n\nThe user brought this after this step's contract was written. It overrides the contract where they disagree: read the files it names, incorporate it into the contract (evidence, artifact, pending) and drop the pending items it resolves. Do not end the step without reflecting it.\n\n" + extra + "\n\n")
 	}
 	prev := ""
 	for _, s2 := range t.steps[:t.idx] {

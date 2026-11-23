@@ -53,6 +53,8 @@ It prints at most 15 lines: status, contract path, usage against the budget, wai
 | `budget` | The worker stopped at its budget with `pending` filled. Show what is pending and offer to continue it in a new worker (`step run` again) or to split the work |
 | `fail` | Show the cause and the `log:` command from the output. Offer to retry once; a second failure with the same cause is a block: `journal.exe emit block` and stop |
 
+**New context for a step already run.** When the user brings something that changes a step's contract after it was written (a decision, a new document, evidence gathered outside the worker), rerunning the step alone is not enough: the worker only revisits the repo. Write that context to a file in your scratch space (what changed, the decision, and the ticket-folder paths to read) and rerun with `step.exe run --ticket <TICKET> --step <NN> --context <file>`; the launcher puts it in the worker's prompt and journals it. Then check the new contract reflects it. `step answer` only takes gates the worker left `waiting`.
+
 Never run a step's work yourself to avoid a worker. Do not read the run files under `data/` or the worker's log into the conversation unless the user asks why a step failed; then run the `log:` command (without `--full`) and quote only the lines that explain it.
 
 ## Outbound actions
@@ -69,4 +71,7 @@ When the closing step is `done`: `journal.exe end`, and propose in one line runn
 - Nothing outside the repository in what goes out: PRs, docs and comments carry content, not local paths.
 - Do not commit for the user and do not push without approval.
 - If a contract contradicts another or something is missing to decide, say so and ask; do not settle it yourself.
-- Picking up a ticket started in another agent or session: open the journal and read the status; contracts are the state.
+- Picking up a ticket started in another agent or session: open the journal and read the status; contracts are the state. After a session restart the run is not open in the new session: run `journal.exe start` again (it resumes) before any `step run` or `emit`.
+- Coordinate from Claude Code. With Codex as coordinator the work was done from the main chat and no worker was launched. The runner and model of each step come from the package (its model-per-step table); `--runner` changes them only when the user asks.
+- This skill cannot be launched by a worker or an Orca chat (`disable-model-invocation`): the user types `/resolver`.
+- Work on the ticket stays inside the run. A step the user asks to do with a skill (`/pr` for the 12) still runs as that step, and its worker uses the skill. Work asked after a step closed (a review, a fix, a check) reopens or reruns the step that covers it with `--context`, so it leaves contract and events; the viewer flags answers without a `gate.wait` and steps that start without the previous `step.end`.

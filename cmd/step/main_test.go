@@ -148,6 +148,57 @@ func TestPromptParts(t *testing.T) {
 	}
 }
 
+func TestContext(t *testing.T) {
+	e := setup(t)
+	w(t, e.contract("00-intake"), `{"step":"00-intake","marker":"PREV"}`)
+	w(t, e.contract("01-plan"), `{"step":"01-plan","marker":"MINE"}`)
+	ctx := filepath.Join(e.root, "ctx.md")
+	w(t, ctx, "\nDECISION-X: read qa/matrix.md\n\n")
+	fakeContract = `{"step":"01-plan","gates":{}}`
+	if _, code, err := e.runStep(t, "01", "--context", ctx); err != nil || code != 0 {
+		t.Fatalf("code %d err %v", code, err)
+	}
+	b, _ := os.ReadFile(filepath.Join(e.root, "data", "p", "runs", "T-1", "01-plan.1.prompt.md"))
+	p := string(b)
+	mine, sec, dec, prev := strings.Index(p, "MINE"), strings.Index(p, "## New context from the coordinator"), strings.Index(p, "DECISION-X: read qa/matrix.md"), strings.Index(p, "PREV")
+	if !(mine >= 0 && mine < sec && sec < dec && dec < prev) {
+		t.Fatalf("context missing or out of order (mine %d, section %d, text %d, prev %d):\n%s", mine, sec, dec, prev, p)
+	}
+	logged := false
+	for _, ev := range events {
+		if len(ev) > 5 && ev[1] == "note" && strings.Contains(ev[5], `"step.context"`) && strings.Contains(ev[5], "DECISION-X") {
+			logged = true
+		}
+	}
+	if !logged {
+		t.Errorf("context not journaled: %v", events)
+	}
+
+	launched = nil
+	if _, _, err := e.runStep(t, "01", "--context", filepath.Join(e.root, "missing.md")); err == nil || !strings.Contains(err.Error(), "--context") {
+		t.Errorf("missing file: got %v", err)
+	}
+	w(t, ctx, " \r\n")
+	if _, _, err := e.runStep(t, "01", "--context", ctx); err == nil || !strings.Contains(err.Error(), "is empty") {
+		t.Errorf("empty file: got %v", err)
+	}
+	if len(launched) != 0 {
+		t.Error("launched with a bad --context")
+	}
+}
+
+func TestPromptWithoutContext(t *testing.T) {
+	e := setup(t)
+	fakeContract = `{"step":"01-plan","gates":{}}`
+	if _, _, err := e.runStep(t, "01"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(e.root, "data", "p", "runs", "T-1", "01-plan.1.prompt.md"))
+	if strings.Contains(string(b), "New context from the coordinator") {
+		t.Error("context section without --context")
+	}
+}
+
 func TestMissingBudget(t *testing.T) {
 	e := setup(t)
 	w(t, filepath.Join(e.wf, "workflow.json"), `{"steps":[{"id":"00","slug":"intake","name":"I","model":"fast","effort":"low"}]}`)

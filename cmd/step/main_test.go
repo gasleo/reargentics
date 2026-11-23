@@ -79,15 +79,16 @@ func setup(t *testing.T) *env {
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s1")
 	w(t, filepath.Join(jh, "active", "s1.json"), `{"run":"r","ticket":"T-1"}`)
 
-	oldCmd, oldBin, oldEmit := newCommand, binDir, emit
+	oldCmd, oldBin, oldEmit, oldValidate := newCommand, binDir, emit, validate
 	newCommand = fakeCommand
+	validate = func(*target) string { return "" }
 	binDir = func() string { return filepath.Join(root, "bin") }
 	emit = func(args ...string) error {
 		events = append(events, args)
 		return nil
 	}
 	launched, events, fakeContract, fakeState = nil, nil, "", ""
-	t.Cleanup(func() { newCommand, binDir, emit = oldCmd, oldBin, oldEmit })
+	t.Cleanup(func() { newCommand, binDir, emit, validate = oldCmd, oldBin, oldEmit, oldValidate })
 
 	e := &env{root: root, wf: wf}
 	e.ticket = filepath.Join(root, "vault", "pm", "backlog", "T-1")
@@ -395,5 +396,33 @@ func TestChildEnv(t *testing.T) {
 	got := childEnv([]string{"PATH=x", "BUN_INSPECT=ws://127.0.0.1:9220/a", "BUN_INSPECT_NOTIFY=unix://b", "BUN_INSPECT_CONNECT_TO=c", "BUN_CONFIG=1"})
 	if strings.Join(got, " ") != "PATH=x BUN_CONFIG=1" {
 		t.Errorf("got %v", got)
+	}
+}
+
+func TestValidatorUnavailable(t *testing.T) {
+	setup(t)
+	old := lookPath
+	t.Cleanup(func() { lookPath = old })
+	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	if got := validateContract(&target{}); got != "validator unavailable: node not found" {
+		t.Errorf("no node: %q", got)
+	}
+	lookPath = func(string) (string, error) { return "node", nil }
+	if got := validateContract(&target{}); !strings.HasPrefix(got, "validator unavailable: script not found") {
+		t.Errorf("no script: %q", got)
+	}
+}
+
+func TestUnavailableValidatorFailsStep(t *testing.T) {
+	e := setup(t)
+	validate = validateContract
+	old := lookPath
+	t.Cleanup(func() { lookPath = old })
+	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	w(t, e.contract("01-plan"), `{"gates":{}}`)
+	fakeContract = `{"gates":{}}`
+	out, code, err := e.runStep(t, "01")
+	if err != nil || code != 1 || !strings.Contains(out, "cause: validator unavailable: node not found") {
+		t.Fatalf("code %d err %v out:\n%s", code, err, out)
 	}
 }

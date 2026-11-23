@@ -61,6 +61,7 @@ A hook enforces the step budget (context {{context}}, calls {{calls}}): when it 
 // Replaceable in tests.
 var (
 	newCommand = exec.Command
+	lookPath   = exec.LookPath
 	binDir     = func() string {
 		exe, _ := os.Executable()
 		return filepath.Dir(exe)
@@ -611,16 +612,20 @@ func evaluate(t *target, launch time.Time, cause, stateFile string) result {
 	return r
 }
 
-// validate runs the package validator on the contract; "" if it passes or
-// cannot run (no node, no script).
-func validate(t *target) string {
+// validate is replaceable in tests.
+var validate = validateContract
+
+// validateContract runs the package validator on the contract; "" if it
+// passes. A validator that cannot run is a failure: an unchecked contract
+// must not pass.
+func validateContract(t *target) string {
 	script := filepath.Join(filepath.Dir(binDir()), "scripts", "validate-workflow.mjs")
-	node, err := exec.LookPath("node")
+	node, err := lookPath("node")
 	if err != nil {
-		return ""
+		return "validator unavailable: node not found"
 	}
 	if _, err := os.Stat(script); err != nil {
-		return ""
+		return "validator unavailable: script not found (" + script + ")"
 	}
 	var buf bytes.Buffer
 	cmd := exec.Command(node, script, t.workflow, t.contract)

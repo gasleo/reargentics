@@ -10,14 +10,15 @@ import (
 )
 
 func TestRunnerCommandSchemaArg(t *testing.T) {
-	_, args := runnerCommand("claude", "sonnet", "high", "/t", "/c", `{"type":"object"}`)
+	_, args := runnerCommand("claude", "sonnet", "high", "/t", "/c", `{"type":"object"}`, "/f")
 	n := len(args)
 	if args[n-2] != "--json-schema" || args[n-1] != `{"type":"object"}` {
 		t.Errorf("args: %v", args)
 	}
-	_, args = runnerCommand("codex", "m", "high", "/t", "/c", `{"type":"object"}`)
-	if strings.Contains(strings.Join(args, " "), "json-schema") {
-		t.Errorf("codex got a schema: %v", args)
+	_, args = runnerCommand("codex", "m", "high", "/t", "/c", "/s/contract.codex.schema.json", "/f/x.final.json")
+	got := strings.Join(args, " ")
+	if strings.Contains(got, "--json-schema") || !strings.Contains(got, "--output-schema /s/contract.codex.schema.json -o /f/x.final.json -C /c -") {
+		t.Errorf("codex args: %v", args)
 	}
 }
 
@@ -68,7 +69,7 @@ func TestHeaderPerRunner(t *testing.T) {
 	if !strings.Contains(c, "returning the contract as your final structured output") || !strings.Contains(c, "saves it to `"+slash+"`") || strings.Contains(c, "Write the contract as JSON") {
 		t.Errorf("claude header:\n%s", c)
 	}
-	if !strings.Contains(x, "Write the contract as JSON to `"+slash+"`") || strings.Contains(x, "structured output") {
+	if !strings.Contains(x, "returning the contract as your final answer in the envelope") || !strings.Contains(x, "saves it to `"+slash+"`") || !strings.Contains(x, "artifact_json") || strings.Contains(x, "Write the contract as JSON") {
 		t.Errorf("codex header:\n%s", x)
 	}
 	if strings.Contains(c, "{{") || strings.Contains(x, "{{") {
@@ -137,13 +138,13 @@ func TestEvaluateWithoutStructuredOutput(t *testing.T) {
 	}
 }
 
-func TestEvaluateCodexIgnoresStructuredOutput(t *testing.T) {
+func TestEvaluateCodexIgnoresClaudeStructuredOutput(t *testing.T) {
 	e := setup(t)
 	tg, _ := resolve("p", "T-1", "01", e.root)
 	out := filepath.Join(e.root, "x.out.jsonl")
 	w(t, out, `{"structured_output":{"step":"01-plan"}}`)
 	r := evaluate(tg, time.Now().Add(-time.Minute), "", filepath.Join(e.root, "none.state.json"), "codex", out)
-	if r.status != "fail" || r.cause != "no contract written" {
+	if r.status != "fail" || r.cause != "no structured output and no contract written" {
 		t.Errorf("status %s cause %s", r.status, r.cause)
 	}
 }

@@ -69,11 +69,11 @@ The journal run is already open: record gate, action, checkpoint, block and note
 A hook enforces the step budget (context {{context}}, calls {{calls}}): when it warns, close the step. Finish when the contract is delivered. Leave no background processes.`
 
 // deliver is the runner-dependent sentence of the header. codex keeps writing
-// the file: its --output-schema requires strict schemas and the open contract
-// cannot meet them.
+// the final answer in a strict envelope (--output-schema requires strict
+// schemas and the open contract cannot meet them); the launcher converts it.
 var deliver = map[string]string{
 	"claude": "End the step by returning the contract as your final structured output instead of writing a file (the launcher saves it to `{{contract}}`),",
-	"codex":  "Write the contract as JSON to `{{contract}}`,",
+	"codex":  "End the step by returning the contract as your final answer in the envelope of the output schema, not by writing a file (answers, gates and actions are arrays of objects with an id or name; entities, evidence and artifact go as JSON text in `entities_json`, `evidence_json` and `artifact_json`; unused optional fields are null; the launcher saves it to `{{contract}}`),",
 }
 
 // Replaceable in tests.
@@ -324,10 +324,13 @@ func launchStep(o runOpts) (stepRun, error) {
 	}
 
 	schema := ""
-	if runner == "claude" {
+	switch runner {
+	case "claude":
 		if schema, err = contractSchema(); err != nil {
 			return stepRun{}, err
 		}
+	case "codex":
+		schema = codexSchemaPath()
 	}
 
 	pointer := pointerPath(t.cfg)
@@ -379,7 +382,7 @@ func launchStep(o runOpts) (stepRun, error) {
 		return stepRun{}, err
 	}
 
-	name, cargs := runnerCommand(runner, model, s.Effort, t.ticketD, t.cwd, schema)
+	name, cargs := runnerCommand(runner, model, s.Effort, t.ticketD, t.cwd, schema, finalPath(base))
 	added := []string{
 		fmt.Sprintf("REARGENTICS_STEP_BUDGET=%d,%d", *s.Budget.Context, *s.Budget.Calls),
 		"REARGENTICS_STEP_STATE=" + stateFile,
@@ -498,10 +501,14 @@ func modelFor(rp config.Resolver, runner, tier string) (string, error) {
 	return "", fmt.Errorf("unknown model tier %q (fast, balanced or frontier)", tier)
 }
 
-func runnerCommand(runner, model, effort, ticketDir, cwd, schema string) (string, []string) {
+// runnerCommand builds the worker command. schema is the literal contract
+// schema for claude and the envelope schema file for codex, which writes its
+// final answer to final.
+func runnerCommand(runner, model, effort, ticketDir, cwd, schema, final string) (string, []string) {
 	if runner == "codex" {
 		return "codex", []string{"exec", "-m", model, "-c", `model_reasoning_effort="` + effort + `"`,
-			"--sandbox", "workspace-write", "--add-dir", ticketDir, "--skip-git-repo-check", "--json", "-C", cwd, "-"}
+			"--sandbox", "workspace-write", "--add-dir", ticketDir, "--skip-git-repo-check", "--json",
+			"--output-schema", schema, "-o", final, "-C", cwd, "-"}
 	}
 	return "claude", []string{"-p", "--model", model, "--effort", effort,
 		"--permission-mode", "bypassPermissions", "--add-dir", ticketDir, "--output-format", "json", "--json-schema", schema}
@@ -726,6 +733,21 @@ func evaluate(t *target, launch time.Time, cause, stateFile, runner, outFile str
 		return fail(cause)
 	}
 	missing := "no contract written"
+	if runner == "codex" {
+		missing = "no structured output and no contract written"
+		if b, err := os.ReadFile(finalPath(strings.TrimSuffix(outFile, ".out.jsonl"))); err == nil && len(bytes.TrimSpace(b)) > 0 {
+			out, err := envelopeToContract(b)
+			if err != nil {
+				return fail("invalid structured output: " + err.Error())
+			}
+			if err := os.MkdirAll(filepath.Dir(t.contract), 0o777); err != nil {
+				return fail(err.Error())
+			}
+			if err := writeAtomic(t.contract, out); err != nil {
+				return fail(err.Error())
+			}
+		}
+	}
 	if runner == "claude" {
 		missing = "no structured output and no contract written"
 		if so := structuredOutput(outFile); so != nil {

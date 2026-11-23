@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resolver contract, codex envelope",
+  "description": "Strict envelope of the base contract (contract.schema.json) for codex --output-schema: every object lists all its properties and forbids others. Maps keyed by id become arrays; the free-form parts travel as JSON text. The launcher converts it back to the canonical contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["step", "ticket", "answers", "gates", "actions", "deviations", "low_confidence", "added_steps", "pending", "addressed", "guardrails", "global_confidence", "checks", "findings", "entities_json", "evidence_json", "artifact_json"],
+  "properties": {
+    "step": { "type": "string" },
+    "ticket": { "type": "string" },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "value", "confidence", "origin", "resolved", "derived_from"],
+        "properties": {
+          "id": { "type": "string" },
+          "value": { "type": "string" },
+          "confidence": { "type": ["number", "null"] },
+          "origin": { "type": ["string", "null"], "enum": ["deterministic", "classified", "user", "derived", null] },
+          "resolved": { "type": ["string", "null"], "enum": ["conservative", null] },
+          "derived_from": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "question", "options", "value"],
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string" },
+          "question": { "type": ["string", "null"] },
+          "options": { "type": ["array", "null"], "items": { "type": "string" } },
+          "value": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status"],
+        "properties": {
+          "name": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending-ok", "pending-user", "ok", "done", "discarded"] }
+        }
+      }
+    },
+    "deviations": { "type": "array", "items": { "type": "string" } },
+    "low_confidence": { "type": "array", "items": { "type": "string" } },
+    "added_steps": { "type": "array", "items": { "type": "string" } },
+    "pending": { "type": "array", "items": { "type": "string" } },
+    "addressed": { "type": "array", "items": { "type": "string" } },
+    "guardrails": { "type": "array", "items": { "type": "string" } },
+    "global_confidence": { "type": ["number", "null"] },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "cwd", "run"],
+        "properties": {
+          "id": { "type": "string" },
+          "cwd": { "type": "string" },
+          "run": { "type": "string" }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "severity", "where", "issue", "status"],
+        "properties": {
+          "id": { "type": ["string", "null"] },
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "where": { "type": ["string", "null"] },
+          "issue": { "type": "string" },
+          "status": { "type": ["string", "null"], "enum": ["open", "closed", "disputed", null] }
+        }
+      }
+    },
+    "entities_json": { "type": ["string", "null"], "description": "JSON text of the base contract entities array, or null." },
+    "evidence_json": { "type": ["string", "null"], "description": "JSON text of evidence (object or array), or null." },
+    "artifact_json": { "type": ["string", "null"], "description": "JSON text of the package artifact object, or null." }
+  }
+}

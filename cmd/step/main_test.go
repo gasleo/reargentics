@@ -389,7 +389,7 @@ func TestRunnerAndModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(launched[1], " ")
-	for _, s := range []string{"codex exec -m gpt-6-astra", `-c model_reasoning_effort="xhigh"`, "--sandbox workspace-write", "--json -C ", " -"} {
+	for _, s := range []string{"codex exec -m gpt-6-astra", `-c model_reasoning_effort="xhigh"`, "--sandbox workspace-write", "--json --output-schema ", "contract.codex.schema.json -o ", ".1.final.json -C ", " -"} {
 		if !strings.Contains(got, s) {
 			t.Errorf("codex missing %q: %s", s, got)
 		}

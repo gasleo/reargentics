@@ -43,6 +43,7 @@ import (
 
 const usage = `usage:
   step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--context FILE] [--dry-run]
+  step loop   --ticket T [--loop ID] [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--extend N]
   step answer --ticket T --step NN --gate G --value V [--profile P]
   step log    [T | --ticket T] [--step NN] [--attempt N] [--profile P] [--follow] [--full] [--json] [--since K]
               without a ticket: the latest worker run of any ticket`
@@ -132,6 +133,7 @@ type target struct {
 	ticket   string
 	workflow string
 	steps    []stepDef
+	loops    []loopDef
 	idx      int
 	cwd      string
 	ticketD  string // ticket folder
@@ -157,6 +159,8 @@ func run(args []string, out io.Writer) (int, error) {
 	switch args[0] {
 	case "run":
 		return cmdRun(args[1:], out)
+	case "loop":
+		return cmdLoop(args[1:], out)
 	case "answer":
 		return 0, cmdAnswer(args[1:], out)
 	case "log":
@@ -169,6 +173,18 @@ func run(args []string, out io.Writer) (int, error) {
 func resolve(profile, ticket, stepID, cwd string) (*target, error) {
 	if ticket == "" || stepID == "" {
 		return nil, errors.New("--ticket and --step are required")
+	}
+	t, err := resolveWorkflow(profile, ticket, cwd)
+	if err != nil {
+		return nil, err
+	}
+	return t.forStep(stepID)
+}
+
+// resolveWorkflow loads the config, the profile and the workflow, no step yet.
+func resolveWorkflow(profile, ticket, cwd string) (*target, error) {
+	if ticket == "" {
+		return nil, errors.New("--ticket is required")
 	}
 	c, err := config.Load()
 	if err != nil {
@@ -199,22 +215,30 @@ func resolve(profile, ticket, stepID, cwd string) (*target, error) {
 	}
 	var wf struct {
 		Steps []stepDef `json:"steps"`
+		Loops []loopDef `json:"loops"`
 	}
 	if err := json.Unmarshal(b, &wf); err != nil {
 		return nil, fmt.Errorf("workflow.json: %w", err)
 	}
-	t.steps = wf.Steps
-	for i, s := range wf.Steps {
+	t.steps, t.loops = wf.Steps, wf.Loops
+	t.ticketD = filepath.Join(c.VaultDir(profile, "backlog"), ticket)
+	return t, nil
+}
+
+// forStep is a copy of the target pointing at one step.
+func (t *target) forStep(stepID string) (*target, error) {
+	c := *t
+	c.idx = -1
+	for i, s := range c.steps {
 		if s.ID == stepID {
-			t.idx = i
+			c.idx = i
 		}
 	}
-	if t.idx < 0 {
+	if c.idx < 0 {
 		return nil, fmt.Errorf("workflow.json: no step %s", stepID)
 	}
-	t.ticketD = filepath.Join(c.VaultDir(profile, "backlog"), ticket)
-	t.contract = filepath.Join(t.ticketD, "resolver", t.key()+".json")
-	return t, nil
+	c.contract = filepath.Join(c.ticketD, "resolver", c.key()+".json")
+	return &c, nil
 }
 
 func cmdRun(args []string, out io.Writer) (int, error) {
@@ -244,38 +268,73 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 			return 1, fmt.Errorf("--context: %s is empty", *contextFile)
 		}
 	}
-	s := t.step()
-	if s.Model == "" || s.Effort == "" || s.Budget == nil || s.Budget.Context == nil || s.Budget.Calls == nil {
-		return 1, fmt.Errorf("workflow.json: step %s lacks model, effort or budget (validate with scripts/validate-workflow.mjs)", s.ID)
-	}
-	rp := t.cfg.Profiles[t.profile].Resolver
-	if *runner == "" {
-		*runner = rp.Runner
-	}
-	if *runner == "" {
-		*runner = "claude"
-	}
-	model, err := modelFor(rp, *runner, s.Model)
+	r, err := runStep(runOpts{t: t, profile: *profile, runner: *runner, timeout: *timeout, extra: extra, dry: *dry})
 	if err != nil {
 		return 1, err
 	}
+	fmt.Fprintln(out, strings.Join(r.lines, "\n"))
+	return r.code, nil
+}
+
+// runOpts is one launch of a step, from `step run` or from a loop.
+type runOpts struct {
+	t       *target
+	profile string // the --profile flag as given, for the preflight
+	runner  string
+	timeout time.Duration
+	extra   string // the coordinator's --context text
+	dry     bool
+	loop    *loopPrompt
+}
+
+// stepRun is what a launch leaves: the status, what to print and the exit code.
+// head and brief are the part of lines a loop repeats.
+type stepRun struct {
+	status string
+	head   string
+	brief  []string
+	lines  []string
+	code   int
+}
+
+// runStep launches the step in a fresh worker and evaluates its contract.
+// Replaceable in tests.
+var runStep = launchStep
+
+func launchStep(o runOpts) (stepRun, error) {
+	t, runner := o.t, o.runner
+	s := t.step()
+	if s.Model == "" || s.Effort == "" || s.Budget == nil || s.Budget.Context == nil || s.Budget.Calls == nil {
+		return stepRun{}, fmt.Errorf("workflow.json: step %s lacks model, effort or budget (validate with scripts/validate-workflow.mjs)", s.ID)
+	}
+	rp := t.cfg.Profiles[t.profile].Resolver
+	if runner == "" {
+		runner = rp.Runner
+	}
+	if runner == "" {
+		runner = "claude"
+	}
+	model, err := modelFor(rp, runner, s.Model)
+	if err != nil {
+		return stepRun{}, err
+	}
 
 	schema := ""
-	if *runner == "claude" {
+	if runner == "claude" {
 		if schema, err = contractSchema(); err != nil {
-			return 1, err
+			return stepRun{}, err
 		}
 	}
 
 	pointer := pointerPath(t.cfg)
-	if !*dry {
+	if !o.dry {
 		if _, err := os.Stat(pointer); err != nil {
-			return 1, fmt.Errorf("no active run in this session: run journal start --ticket %s first", t.ticket)
+			return stepRun{}, fmt.Errorf("no active run in this session: run journal start --ticket %s first", t.ticket)
 		}
 	}
 
-	if !*dry {
-		if lines := preflight(t, *profile); len(lines) > 0 {
+	if !o.dry {
+		if lines := preflight(t, o.profile); len(lines) > 0 {
 			detail := strings.Join(strings.Fields(lines[0]), " ")
 			note := emit("emit", "block", "--step", s.ID, "--data", mustJSON(map[string]any{
 				"cause": "environment", "detail": "preflight step " + s.ID + ": " + detail}))
@@ -286,48 +345,48 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 			if note != nil {
 				msg += "\njournal: " + note.Error()
 			}
-			fmt.Fprintln(out, msg)
-			return 1, nil
+			all := strings.Split(msg, "\n")
+			return stepRun{status: "blocked", head: all[0], brief: all[1:], lines: all, code: 1}, nil
 		}
 	}
 
-	runDir := filepath.Join(t.cfg.DataDir(), t.profile, "runs", t.ticket)
+	runDir := runsPath(t)
 	if err := os.MkdirAll(runDir, 0o777); err != nil {
-		return 1, err
+		return stepRun{}, err
 	}
 	prior, _ := filepath.Glob(filepath.Join(runDir, t.key()+".[0-9]*.prompt.md"))
 	attempt := len(prior) + 1
 	base := filepath.Join(runDir, fmt.Sprintf("%s.%d", t.key(), attempt))
 	promptFile, stateFile := base+".prompt.md", base+".state.json"
-	if *dry {
+	if o.dry {
 		promptFile = filepath.Join(runDir, t.key()+".dry-run.prompt.md") // not an attempt
 	}
 
-	if !*dry {
+	if !o.dry {
 		if err := copyToHistory(t.contract, t.key()); err != nil {
-			return 1, err
+			return stepRun{}, err
 		}
 	}
-	prompt, err := buildPrompt(t, s, extra, *runner)
+	prompt, err := buildPromptLoop(t, s, o.extra, runner, o.loop)
 	if err != nil {
-		return 1, err
+		return stepRun{}, err
 	}
 	if err := os.WriteFile(promptFile, []byte(prompt), 0o666); err != nil {
-		return 1, err
+		return stepRun{}, err
 	}
 
-	name, cargs := runnerCommand(*runner, model, s.Effort, t.ticketD, t.cwd, schema)
+	name, cargs := runnerCommand(runner, model, s.Effort, t.ticketD, t.cwd, schema)
 	added := []string{
 		fmt.Sprintf("REARGENTICS_STEP_BUDGET=%d,%d", *s.Budget.Context, *s.Budget.Calls),
 		"REARGENTICS_STEP_STATE=" + stateFile,
 		"REARGENTICS_STEP_CONTRACT=" + t.contract,
 		"JOURNAL_POINTER=" + pointer,
 	}
-	if *dry {
-		fmt.Fprintf(out, "command: %s %s\n", name, strings.Join(cargs, " "))
-		fmt.Fprintf(out, "env: %s\n", strings.Join(added, " "))
-		fmt.Fprintf(out, "prompt: %s\n", promptFile)
-		return 0, nil
+	if o.dry {
+		return stepRun{status: "dry", lines: []string{
+			fmt.Sprintf("command: %s %s", name, strings.Join(cargs, " ")),
+			fmt.Sprintf("env: %s", strings.Join(added, " ")),
+			fmt.Sprintf("prompt: %s", promptFile)}}, nil
 	}
 
 	var notes []string
@@ -337,24 +396,26 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 		}
 	}
 	note(emit("emit", "step.start", "--step", s.ID, "--data", mustJSON(map[string]any{
-		"attempt": attempt, "runner": *runner, "model": model, "effort": s.Effort})))
-	if extra != "" {
+		"attempt": attempt, "runner": runner, "model": model, "effort": s.Effort})))
+	if o.extra != "" {
 		note(emit("emit", "note", "--step", s.ID, "--data", mustJSON(map[string]any{
-			"type": "step.context", "attempt": attempt, "text": extra})))
+			"type": "step.context", "attempt": attempt, "text": o.extra})))
 	}
 
 	launch := time.Now()
-	cause := launchChild(name, cargs, added, t.cwd, prompt, base, *timeout)
-	st := evaluate(t, launch, cause, stateFile, *runner, base+".out.jsonl")
+	cause := launchChild(name, cargs, added, t.cwd, prompt, base, o.timeout)
+	st := evaluate(t, launch, cause, stateFile, runner, base+".out.jsonl")
 	// Tells `step log` the attempt is over.
 	note(writeAtomic(base+".result.json", []byte(mustJSON(map[string]string{
 		"status": st.status, "cause": st.cause, "ended": time.Now().UTC().Format(time.RFC3339)})+"\n")))
 
-	var lines []string
-	lines = append(lines, fmt.Sprintf("step %s · attempt %d · %s %s %s", t.key(), attempt, *runner, model, s.Effort))
-	lines = append(lines, "status: "+st.status)
+	head := fmt.Sprintf("step %s · attempt %d · %s %s %s", t.key(), attempt, runner, model, s.Effort)
+	r := stepRun{status: st.status, head: head}
+	lines := []string{head, "status: " + st.status}
+	r.brief = append(r.brief, "status: "+st.status)
 	if st.status == "fail" {
 		lines = append(lines, "cause: "+st.cause)
+		r.brief = append(r.brief, "cause: "+st.cause)
 		note(emit("emit", "note", "--step", s.ID, "--data", mustJSON(map[string]any{"type": "step.fail", "cause": st.cause})))
 	} else {
 		lines = append(lines, "contract: "+t.contract)
@@ -376,12 +437,14 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 			l += " [" + strings.Join(g.Options, ", ") + "]"
 		}
 		lines = append(lines, l)
+		r.brief = append(r.brief, l)
 		if st.status == "waiting" {
 			note(emit("emit", "gate.wait", "--step", s.ID, "--data", mustJSON(map[string]any{"gate": id, "question": g.Question})))
 		}
 	}
 	for _, p := range st.pending {
 		lines = append(lines, "pending: "+p)
+		r.brief = append(r.brief, "pending: "+p)
 	}
 	if st.status == "done" || st.status == "budget" || st.status == "partial" {
 		note(emit("emit", "contract.write", "--step", s.ID, "--file", t.contract))
@@ -400,11 +463,16 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 	if len(lines) > maxLines {
 		lines = append(lines[:maxLines-1], "...")
 	}
-	fmt.Fprintln(out, strings.Join(lines, "\n"))
+	r.lines = lines
 	if st.status == "fail" {
-		return 1, nil
+		r.code = 1
 	}
-	return 0, nil
+	return r, nil
+}
+
+// runsPath is the ticket's run folder: prompts, budget state, raw output and loop logs.
+func runsPath(t *target) string {
+	return filepath.Join(t.cfg.DataDir(), t.profile, "runs", t.ticket)
 }
 
 func mustJSON(v any) string {
@@ -512,6 +580,13 @@ func fenced(b string) string { return "```json\n" + strings.TrimSpace(b) + "\n``
 // step note, this step's contract, the coordinator's new context, the previous
 // contract, the others by path.
 func buildPrompt(t *target, s stepDef, extra, runner string) (string, error) {
+	return buildPromptLoop(t, s, extra, runner, nil)
+}
+
+// buildPromptLoop is buildPrompt for a step a loop drives: the Loop section
+// takes the place of the coordinator's context, and from iteration 2 the
+// step's own contract goes by path only.
+func buildPromptLoop(t *target, s stepDef, extra, runner string, lp *loopPrompt) (string, error) {
 	var sb strings.Builder
 	abs, _ := filepath.Abs(t.contract)
 	header := strings.NewReplacer(
@@ -536,12 +611,19 @@ func buildPrompt(t *target, s stepDef, extra, runner string) (string, error) {
 		sb.WriteString("## " + f.title + "\n\n" + strings.TrimRight(body, "\r\n") + "\n\n")
 	}
 	if body, ok := readOpt(t.contract); ok {
-		sb.WriteString("## This step's contract\n\n" + fenced(body) + "\n")
+		if lp != nil && lp.pathOnly {
+			sb.WriteString("## This step's contract\n\n" + filepath.ToSlash(abs) + "\n\nRead it only if you need it.\n\n")
+		} else {
+			sb.WriteString("## This step's contract\n\n" + fenced(body) + "\n")
+		}
+	}
+	if lp != nil {
+		sb.WriteString("## Loop\n\n" + lp.section + "\n\n")
 	}
 	// A rerun otherwise only revisits the repo: what the user brought after the
 	// contract was written (decisions, evidence, files in the ticket folder)
 	// reaches the worker only through here.
-	if extra != "" {
+	if extra != "" && lp == nil {
 		sb.WriteString("## New context from the coordinator\n\nThe user brought this after this step's contract was written. It overrides the contract where they disagree: read the files it names, incorporate it into the contract (evidence, artifact, pending) and drop the pending items it resolves. Do not end the step without reflecting it.\n\n" + extra + "\n\n")
 	}
 	prev := ""

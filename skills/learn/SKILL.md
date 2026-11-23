@@ -101,7 +101,7 @@ And in `{{data}}/learning/processed.jsonl` one line per processed session, even 
 {"session":"<id>","processed":"<ISO>","size":<bytes>,"candidates":<n>,"discarded":<n>}
 ```
 
-Create `{{data}}/learning/` if it does not exist. Close with one line: how many candidates remain pending in total and, if there are 10 or more, suggest running `distill`.
+Create `{{data}}/learning/` if it does not exist. Close with one line: how many candidates remain pending in total and, if there are 10 or more, suggest running `distill`. If a candidate questions the design of the workflow itself (not a rule, a check or a note), say so and suggest the improvement cycle of `docs/evolution.md` in the reargentics repo.
 
 ## Post-mortem of a production bug
 

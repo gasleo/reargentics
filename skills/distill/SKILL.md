@@ -75,4 +75,5 @@ Nothing is written without that approval. An approval for one batch does not ext
 - **Never approve on the user's behalf.** The hook notifies; the decision is always the user's.
 - **No secrets** in memory, AGENTS.md or notes: if evidence carries something that looks like a credential, `[REDACTED]`.
 - **Neutral language:** the user is "the user"; third parties are named without inferring gender.
+- **Design changes wait for the cycle:** a candidate that questions the design of the workflow (not a rule, a check, a tool or a note) goes to the backlog for the next improvement cycle (`docs/evolution.md` in the reargentics repo), where it is measured and analyzed by several providers before anything changes.
 - **Do not invent rules:** every change must come from a candidate with evidence. If a new idea shows up while consolidating, it is proposed as a separate candidate, not slipped into a change.

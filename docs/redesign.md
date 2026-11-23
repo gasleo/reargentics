@@ -2,6 +2,8 @@
 
 reargentics is rebuilt from this document. It replaces the parts of `architecture.md` and `resolver.md` it contradicts; what it does not mention stays as it is (profiles, vault, data, composition, journal split).
 
+This is one iteration of the cycle in `evolution.md`: its mechanisms are replaceable, the concept they serve is not.
+
 ## Why
 
 Two tickets run through the resolver were measured from their transcripts (35 main sessions, 135 subagents):

@@ -44,6 +44,8 @@ import (
 const usage = `usage:
   step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--context FILE] [--dry-run]
   step loop   --ticket T [--loop ID] [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--extend N]
+  step finding add   --ticket T [--loop ID] --text TEXT [--severity blocker|major|minor] [--where FILE:LINE] [--profile P]
+  step finding close --ticket T [--loop ID] --id F3 --reason TEXT [--profile P]
   step answer --ticket T --step NN --gate G --value V [--profile P]
   step log    [T | --ticket T] [--step NN] [--attempt N] [--profile P] [--follow] [--full] [--json] [--since K]
               without a ticket: the latest worker run of any ticket`
@@ -161,6 +163,8 @@ func run(args []string, out io.Writer) (int, error) {
 		return cmdRun(args[1:], out)
 	case "loop":
 		return cmdLoop(args[1:], out)
+	case "finding":
+		return 0, cmdFinding(args[1:], out)
 	case "answer":
 		return 0, cmdAnswer(args[1:], out)
 	case "log":

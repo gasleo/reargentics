@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -406,7 +407,10 @@ func (lr *loopRun) nextIteration() {
 	open := st.blockers()
 	st.iterationLog().OpenBlockers = open
 	reason := ""
-	if st.Iteration >= st.MaxIterations {
+	if d := st.disputed(); len(d) > 0 && len(d) == len(open) {
+		// Another implement round cannot settle a disagreement: the user does.
+		reason = "disputed: " + strings.Join(d, ", ")
+	} else if st.Iteration >= st.MaxIterations {
 		reason = "max iterations"
 	} else if prev := st.prevLog(); prev != nil && len(open) > 0 && prev.Iteration >= st.CompareFrom &&
 		strings.Join(prev.OpenBlockers, ",") == strings.Join(open, ",") {
@@ -550,11 +554,17 @@ func (st *loopState) openChecks() bool {
 }
 
 // blockers are the ids of blocker findings still open; one addressed but not
-// verified counts as open.
+// verified, or disputed, counts as open.
 func (st *loopState) blockers() []string {
+	return st.blockersIn("open", "addressed", "disputed")
+}
+
+func (st *loopState) disputed() []string { return st.blockersIn("disputed") }
+
+func (st *loopState) blockersIn(status ...string) []string {
 	ids := []string{}
 	for _, f := range st.Findings {
-		if f.Severity == "blocker" && (f.Status == "open" || f.Status == "addressed") {
+		if f.Severity == "blocker" && slices.Contains(status, f.Status) {
 			ids = append(ids, f.ID)
 		}
 	}

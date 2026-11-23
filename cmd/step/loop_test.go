@@ -299,6 +299,18 @@ func TestLoopUnverifiedAddressedStaysOpen(t *testing.T) {
 	}
 }
 
+func TestLoopDisputedEscalates(t *testing.T) {
+	le := loopSetup(t, 3)
+	le.steps = []fakeStep{
+		le.impl(true), reviewStep(finding1("blocker", "x")),
+		le.impl(true), reviewStep(map[string]any{"id": "F1", "severity": "blocker", "issue": "x", "status": "disputed"}),
+	}
+	le.loop(t)
+	if st := le.state(t); st.Phase != "escalated" || st.Escalation != "disputed: F1" {
+		t.Fatalf("phase %s escalation %q", st.Phase, st.Escalation)
+	}
+}
+
 func TestLoopMinorDoesNotBlock(t *testing.T) {
 	le := loopSetup(t, 3)
 	le.steps = []fakeStep{le.impl(true), reviewStep(finding1("minor", "naming"), finding1("major", "dup"))}

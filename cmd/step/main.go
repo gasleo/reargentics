@@ -13,7 +13,7 @@
 // coordinator's environment, so they land in the coordinator's run. Run files
 // (prompt, budget state, raw output) live in data, not in the vault.
 //
-// Exit codes: 0 done, waiting and budget; 1 fail or any error.
+// Exit codes: 0 done, waiting, budget and partial; 1 fail or any error.
 //
 // Build:
 //
@@ -344,7 +344,7 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 	for _, p := range st.pending {
 		lines = append(lines, "pending: "+p)
 	}
-	if st.status == "done" || st.status == "budget" {
+	if st.status == "done" || st.status == "budget" || st.status == "partial" {
 		note(emit("emit", "contract.write", "--step", s.ID, "--file", t.contract))
 		end := map[string]any{"status": st.status}
 		if st.state != nil && st.state.Calls != nil {
@@ -606,6 +606,10 @@ func evaluate(t *target, launch time.Time, cause, stateFile string) result {
 	}
 	if r.state != nil && r.state.Exceeded {
 		r.status = "budget"
+		return r
+	}
+	if len(r.pending) > 0 {
+		r.status = "partial"
 		return r
 	}
 	r.status = "done"

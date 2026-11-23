@@ -252,7 +252,9 @@ func TestStatuses(t *testing.T) {
 		want                          []string
 		events                        []string
 	}{
-		{"done", `{"gates":{"a":{"status":"answered"}},"pending":["push svc"]}`, `{"calls":87,"max_context":143000}`, "done", 0,
+		{"done", `{"gates":{"a":{"status":"answered"}},"pending":[]}`, `{"calls":87,"max_context":143000}`, "done", 0,
+			[]string{"usage: 87 calls · max context 143k of 200k"}, []string{"contract.write", "step.end"}},
+		{"partial", `{"gates":{"a":{"status":"answered"}},"pending":["push svc"]}`, `{"calls":87,"max_context":143000}`, "partial", 0,
 			[]string{"usage: 87 calls · max context 143k of 200k", "pending: push svc"}, []string{"contract.write", "step.end"}},
 		{"waiting", `{"gates":{"plan":{"status":"waiting","question":"Approve?","options":["yes","no"]}}}`, "", "waiting", 0,
 			[]string{"gate plan: Approve? [yes, no]", "usage: unknown"}, []string{"gate.wait"}},

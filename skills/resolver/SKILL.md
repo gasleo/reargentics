@@ -32,7 +32,7 @@ Without a ticket, ask which one. Normalize the key to upper case.
 From the status and the contracts in `<ticket>/resolver/` (read only their `gates`, `actions`, `added_steps`, `pending` and the step list the first step leaves in its `artifact`):
 
 - No contracts → the first step of `workflow.json`.
-- Otherwise the step list is the first step's list plus every `added_steps`; the next step is the first of that list, in `workflow.json` order, that has no contract, has a gate `waiting` already answered by the user, has `pending` left by a budget stop, or was reopened by another step's routing.
+- Otherwise the step list is the first step's list plus every `added_steps`; the next step is the first of that list, in `workflow.json` order, that has no contract, has a gate `waiting` already answered by the user, has `pending` left by a budget or partial stop, or was reopened by another step's routing.
 - A contract that marks a cut (rejected, not reproducible, escalated) sends to the closing step.
 - With `--step NN`, that one.
 
@@ -51,6 +51,7 @@ It prints at most 15 lines: status, contract path, usage against the budget, wai
 | `done` | Show the summary: answers outside what was expected, pending actions, next step. Stop: the next step runs when the user asks |
 | `waiting` | Ask the user the gates it lists, in one batch of at most three questions, with the options it gives. Record each answer with `step.exe answer --ticket <TICKET> --step <NN> --gate <id> --value "<answer>"`, then run the step again |
 | `budget` | The worker stopped at its budget with `pending` filled. Show what is pending and offer to continue it in a new worker (`step run` again) or to split the work |
+| `partial` | The worker ended without a waiting gate and within budget, but left `pending` work. Same handling as `budget`: show what is pending and offer to continue it in a new worker or to split the work |
 | `fail` | Show the cause and the `log:` command from the output. Offer to retry once; a second failure with the same cause is a block: `journal.exe emit block` and stop |
 
 **New context for a step already run.** When the user brings something that changes a step's contract after it was written (a decision, a new document, evidence gathered outside the worker), rerunning the step alone is not enough: the worker only revisits the repo. Write that context to a file in your scratch space (what changed, the decision, and the ticket-folder paths to read) and rerun with `step.exe run --ticket <TICKET> --step <NN> --context <file>`; the launcher puts it in the worker's prompt and journals it. Then check the new contract reflects it. `step answer` only takes gates the worker left `waiting`.

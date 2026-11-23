@@ -102,6 +102,19 @@ if (workflow) {
   const unknown = (list, where) => list.filter((id) => !seen.has(id)).forEach((id) => problems.push(`workflow.json: ${where} names unknown step ${id}`));
   unknown(workflow.heavy || [], 'heavy');
   unknown((workflow.paths || []).flat(), 'paths');
+  const order = new Map(ids.map((id, i) => [id, i]));
+  const loopIds = new Set();
+  for (const l of workflow.loops || []) {
+    const where = `workflow.json: loop ${l.id}`;
+    if (loopIds.has(l.id)) problems.push(`${where}: duplicate loop id`);
+    loopIds.add(l.id);
+    if (!seen.has(l.implement)) problems.push(`${where}: implement names unknown step ${l.implement}`);
+    for (const r of l.review || []) {
+      if (!seen.has(r)) problems.push(`${where}: review names unknown step ${r}`);
+      else if (r === l.implement) problems.push(`${where}: implement ${r} is also in review`);
+      else if (seen.has(l.implement) && order.get(r) < order.get(l.implement)) problems.push(`${where}: review step ${r} comes before implement ${l.implement}`);
+    }
+  }
   const stepsDir = path.join(dir, 'steps');
   if (fs.existsSync(stepsDir)) {
     const known = new Set(workflow.steps.map((s) => `${s.id}-${s.slug}.md`));

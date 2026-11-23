@@ -30,7 +30,37 @@
     "actions": { "$ref": "#/$defs/actions" },
     "added_steps": { "type": "array", "items": { "type": "string", "pattern": "^[0-9]{2}[a-z]?$" } },
     "pending": { "type": "array", "items": { "type": "string" } },
-    "artifact": { "type": "object" }
+    "artifact": { "type": "object" },
+    "checks": {
+      "type": "array",
+      "description": "Deterministic checks the launcher runs in a loop (build, tests, lint, a reproduction command), upserted by id.",
+      "items": {
+        "type": "object",
+        "required": ["id", "cwd", "run"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "cwd": { "type": "string", "minLength": 1, "description": "Absolute directory." },
+          "run": { "type": "string", "minLength": 1, "description": "Shell command; exit 0 passes." }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "description": "From a review step in a loop. Without id: a new finding. With id: a verdict on an existing one.",
+      "items": {
+        "type": "object",
+        "required": ["severity", "issue"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^F[0-9]+$" },
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "where": { "type": "string" },
+          "issue": { "type": "string", "minLength": 1 },
+          "status": { "type": "string", "enum": ["open", "closed", "disputed"] }
+        }
+      }
+    },
+    "addressed": { "type": "array", "items": { "type": "string", "pattern": "^F[0-9]+$" }, "description": "From the implement step in a loop: ids of the findings it believes it fixed." },
+    "guardrails": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Short lessons the next workers of the loop must not repeat." }
   },
   "$defs": {
     "answer": {

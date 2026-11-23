@@ -10,6 +10,10 @@ Review what was written before it leaves the machine. Applies to every ticket th
 | V2 | Does the diff contain anything outside the scope of the plan? | YES · NO · UNKNOWN | Verification | NO |
 | V3 | Is there a security-relevant change (auth, input handling, secrets)? | YES · NO · UNKNOWN | Routing, conservative YES | YES adds a security finding pass |
 
+## Loop
+
+03 is the review of the `build` loop and **never modifies code**: it reads `git diff <base>` and returns `findings`: `{ "severity": "blocker|major|minor", "where": "file:line", "issue": "..." }` for each new problem (no `id`), and for each finding the prompt lists as addressed a verdict with its `id`: `"status": "closed"` or `"open"`. Only blockers keep the loop going; it may also add `checks` (a command that proves a finding) and `guardrails`.
+
 ## Order
 
 The reviewer has a clean context: it receives the diff, the plan and the tests, never the implementer's reasoning. Findings are listed with `file:line`; only what the change introduced blocks, what was already there is reported apart.

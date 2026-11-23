@@ -96,3 +96,5 @@ Every step contract has: `step` (`NN-<slug>`), `ticket`, `answers` (map of quest
 6. **Save and stop**: write the contract (previous version to `history/`), journal `contract.write` and `step.end`, update `RESUME.md`, show a short summary, and decide whether to cut the session (heavy next step, waiting on someone, large session). Nothing needed to resume may live only in the conversation.
 
 `--status` prints the steps with their state (contracts) and execution (journal) without running anything.
+
+An implement step and its review steps declared in `loops` run through `step loop` (checks, findings, iteration cap, escalation to the user) instead of by hand: see "Loop" in `docs/redesign.md`.

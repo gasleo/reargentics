@@ -1,6 +1,6 @@
 ---
 name: resolver
-description: "Coordinates a ticket through the active profile's multi-step workflow: decides the next step, runs it in a fresh worker with `step run`, asks the user the gates the worker leaves, records the answers with `step answer` and executes approved outbound actions. Use only when the user invokes /resolver."
+description: "Coordinates a ticket through the active profile's multi-step workflow: decides the next step, runs it in a fresh worker with `step run` (or `step loop` for an implement/review loop), asks the user the gates the worker leaves, records the answers with `step answer` and executes approved outbound actions. Use only when the user invokes /resolver."
 disable-model-invocation: true
 argument-hint: "<TICKET> [--status] [--step NN] [--profile <id>] [--runner claude|codex]"
 ---
@@ -33,6 +33,7 @@ From the status and the contracts in `<ticket>/resolver/` (read only their `gate
 
 - No contracts → the first step of `workflow.json`.
 - Otherwise the step list is the first step's list plus every `added_steps`; the next step is the first of that list, in `workflow.json` order, that has no contract, has a gate `waiting` already answered by the user, has `pending` left by a budget or partial stop, or was reopened by another step's routing.
+- A step that is the `implement` or a `review` of a `loops` entry in `workflow.json` is run by the loop (below), not by `step run`; once the loop is accepted, the next step is the one after its last review step.
 - A contract that marks a cut (rejected, not reproducible, escalated) sends to the closing step.
 - With `--step NN`, that one.
 
@@ -55,7 +56,26 @@ It prints at most 15 lines (a `blocked` run prints at most 6 lines of the prefli
 | `blocked` | The step's preflight failed and no worker was launched; `step run` already journaled the `block`. Show the cause and the lines it prints, tell the user what to fix (credential, binary, repo), and run the step again when it is fixed |
 | `fail` | Show the cause and the `log:` command from the output. Offer to retry once; a second failure with the same cause is a block: `journal.exe emit block` and stop |
 
-**New context for a step already run.** When the user brings something that changes a step's contract after it was written (a decision, a new document, evidence gathered outside the worker), rerunning the step alone is not enough: the worker only revisits the repo. Write that context to a file in your scratch space (what changed, the decision, and the ticket-folder paths to read) and rerun with `step.exe run --ticket <TICKET> --step <NN> --context <file>`; the launcher puts it in the worker's prompt and journals it. Then check the new contract reflects it. `step answer` only takes gates the worker left `waiting`.
+## Loops
+
+The implement step of a `loops` entry and its review steps run together:
+
+```
+{{reargentics}}/bin/step.exe loop --ticket <TICKET>
+```
+
+The launcher runs implement, then the deterministic checks the worker declared, then the review, and goes back to implement on the open findings until the review has no blocker (it never reviews a red build). It stops only when it needs you, and prints at most 15 lines. Act on them:
+
+| Output | What to do |
+|---|---|
+| a `gate` line (`waiting`) | Ask it as for `step run`, record it with `step.exe answer`, then `step loop` again |
+| `fail`, `blocked`, `budget`, `partial` | As in the table above; `step loop` again resumes the same phase |
+| `escalated` (max iterations or no progress) | Show the reason and the open blockers and ask the user: extend (`step loop --extend 1`), waive findings (`step.exe finding close --ticket <TICKET> --id F3 --reason "<why>"`) or stop |
+| `accepted` | Continue with the step after the loop's last review step |
+
+Feedback on the change from the user (a comment on the UI, a bug seen by hand) goes in with `step.exe finding add --ticket <TICKET> --text "<what>" [--where file:line] [--severity blocker|major|minor]`, then `step loop`; it reopens an accepted loop. Never rerun a loop's steps with `step run` or write the loop's context by hand: the launcher already hands each worker only the open findings.
+
+**New context for a step already run.** When the user brings something that changes a step's contract after it was written (a decision, a new document, evidence gathered outside the worker) and the step is not in a loop, rerunning the step alone is not enough: the worker only revisits the repo. Write that context to a file in your scratch space (what changed, the decision, and the ticket-folder paths to read) and rerun with `step.exe run --ticket <TICKET> --step <NN> --context <file>`; the launcher puts it in the worker's prompt and journals it. Then check the new contract reflects it. `step answer` only takes gates the worker left `waiting`.
 
 Never run a step's work yourself to avoid a worker. Do not read the run files under `data/` or the worker's log into the conversation unless the user asks why a step failed; then run the `log:` command (without `--full`) and quote only the lines that explain it.
 

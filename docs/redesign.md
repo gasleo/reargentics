@@ -58,6 +58,16 @@ A **budget hook** reads the usage of the last call from the transcript (the same
 
 A step that hits 100 % ends with `pending[]` filled; the coordinator offers to continue it in a new worker. A step that repeatedly exceeds its budget is a signal to split it, reported by `doctor`.
 
+## Loop: implement, check, review
+
+The fix loop between implementing and reviewing used to be driven by hand: the coordinator reran steps with long `--context` files. Now `workflow.json` may declare `loops` (`{ id, implement, review[], max_iterations }`) and `step loop` drives them; the harness decides every transition, the workers only return contracts.
+
+- **Deterministic checks first.** The implement step declares `checks` (`{ id, cwd, run }`); the launcher runs them after each implement. A failing check is a blocker finding and sends back to implement; the review never runs on a red build. A loop with no checks is itself a blocker. An LLM reviewing without external feedback does not improve code.
+- **The reviewer only emits findings** (`severity`, `where`, `issue`) and verdicts (`closed`/`open`) on the ones the implementer marks `addressed`; it does not touch code. Only blockers keep the loop going; an addressed finding the review does not close counts as open.
+- **Small context per iteration.** The launcher owns `<ticket>/resolver/loop-<id>.json` (iteration, phase, findings with ids, checks, guardrails, history); each worker gets a `## Loop` section with only the delta (open findings, failing checks as a log path plus its last 600 characters, guardrails), and from iteration 2 its own contract by path.
+- **Hard stops.** `max_iterations` (default 3) and no-progress detection (the same open blockers as the previous iteration) escalate to the user, who extends (`--extend N`), waives findings (`step finding close`) or stops. User feedback becomes a finding (`step finding add`) and reopens an accepted loop.
+- Journal: `note` events `loop.phase`, `loop.accepted`, `loop.escalated`.
+
 ## 3. Read guard
 
 Evolution of `bash-guard`; applies to the coordinator and to workers:

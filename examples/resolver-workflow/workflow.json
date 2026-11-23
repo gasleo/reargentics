@@ -8,6 +8,7 @@
     { "id": "04", "slug": "pull-request", "name": "Pull request", "applies": "when there is code to change", "agent": "worker", "model": "fast", "effort": "low", "budget": { "context": 90000, "calls": 40 } },
     { "id": "05", "slug": "close", "name": "Close", "applies": "always", "agent": "researcher", "model": "fast", "effort": "low", "budget": { "context": 90000, "calls": 30 } }
   ],
+  "loops": [{ "id": "build", "implement": "02", "review": ["03"], "max_iterations": 3 }],
   "paths": [["00", "01", "02", "03", "04", "05"], ["00", "05"]],
   "heavy": ["02"]
 }

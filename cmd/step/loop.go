@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -288,7 +289,7 @@ func (lr *loopRun) implement() (bool, error) {
 	st := lr.st
 	if st.Iteration == 1 && len(st.Base) == 0 {
 		if rev := revisionOf(lr.t.cwd); rev != "" {
-			st.Base[lr.t.cwd] = baseSHA(rev)
+			st.Base[repoKey(lr.t.cwd)] = baseSHA(rev)
 		}
 	}
 	r, t, err := lr.run(lr.def.Implement, "implement")
@@ -309,14 +310,15 @@ func (lr *loopRun) implement() (bool, error) {
 	h := st.iterationLog()
 	h.Revision = map[string]string{}
 	for _, ck := range st.Checks {
-		if _, ok := h.Revision[ck.Cwd]; ok {
+		key := repoKey(ck.Cwd)
+		if _, ok := h.Revision[key]; ok {
 			continue
 		}
 		if rev := revisionOf(ck.Cwd); rev != "" {
-			h.Revision[ck.Cwd] = rev
-			if st.Iteration == 1 && st.Base[ck.Cwd] == "" {
+			h.Revision[key] = rev
+			if st.Iteration == 1 && st.Base[key] == "" {
 				if fp := forkPointOf(ck.Cwd); fp != "" {
-					st.Base[ck.Cwd] = fp
+					st.Base[key] = fp
 				}
 			}
 		}
@@ -841,6 +843,22 @@ func execCheck(c check, log string) (bool, string) {
 
 func git(dir string, args ...string) ([]byte, error) {
 	return exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+}
+
+// repoKey names a repo the same way however its path was spelled (slashes,
+// case, a subfolder): the base captured from --cwd must match the cwd of the
+// checks, or the review diffs against the worker's own commit.
+func repoKey(dir string) string {
+	if b, err := git(dir, "rev-parse", "--show-toplevel"); err == nil {
+		dir = strings.TrimSpace(string(b))
+	} else if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	dir = filepath.ToSlash(filepath.Clean(dir))
+	if runtime.GOOS == "windows" {
+		dir = strings.ToLower(dir)
+	}
+	return dir
 }
 
 func gitRevision(dir string) string {

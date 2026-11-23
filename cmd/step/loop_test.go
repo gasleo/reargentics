@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -479,5 +480,20 @@ func TestPickLoop(t *testing.T) {
 	}
 	if l, err := pickLoop(tg, "b"); err != nil || l.ID != "b" {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestRepoKeyIgnoresSpelling(t *testing.T) {
+	dir := t.TempDir()
+	if exec.Command("git", "-C", dir, "init", "-q").Run() != nil {
+		t.Skip("git not available")
+	}
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	a, b := repoKey(dir), repoKey(filepath.ToSlash(sub)+"/")
+	if a != b {
+		t.Errorf("same repo, different keys: %q %q", a, b)
 	}
 }

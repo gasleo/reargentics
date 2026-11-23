@@ -390,3 +390,10 @@ func TestRunnerAndModels(t *testing.T) {
 		t.Error("unknown runner accepted")
 	}
 }
+
+func TestChildEnv(t *testing.T) {
+	got := childEnv([]string{"PATH=x", "BUN_INSPECT=ws://127.0.0.1:9220/a", "BUN_INSPECT_NOTIFY=unix://b", "BUN_INSPECT_CONNECT_TO=c", "BUN_CONFIG=1"})
+	if strings.Join(got, " ") != "PATH=x BUN_CONFIG=1" {
+		t.Errorf("got %v", got)
+	}
+}

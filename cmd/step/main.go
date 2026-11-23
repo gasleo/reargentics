@@ -519,7 +519,7 @@ func launchChild(name string, args, env []string, cwd, prompt, base string, time
 	defer errF.Close()
 	cmd := newCommand(name, args...)
 	cmd.Dir = cwd
-	cmd.Env = append(cmd.Environ(), env...)
+	cmd.Env = append(childEnv(cmd.Environ()), env...)
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.Stdout, cmd.Stderr = outF, errF
 	if err := cmd.Start(); err != nil {
@@ -535,6 +535,18 @@ func launchChild(name string, args, env []string, cwd, prompt, base string, time
 		<-done
 		return "timeout after " + timeout.String()
 	}
+}
+
+// childEnv drops the coordinator's Bun inspector variables: a worker that
+// inherits them tries to bind the same port and dies with EADDRINUSE.
+func childEnv(env []string) []string {
+	var kept []string
+	for _, kv := range env {
+		if !strings.HasPrefix(strings.ToUpper(kv), "BUN_INSPECT") {
+			kept = append(kept, kv)
+		}
+	}
+	return kept
 }
 
 type result struct {

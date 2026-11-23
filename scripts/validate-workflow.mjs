@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const schemaDir = path.join(root, 'schemas', 'resolver');
 
+// A fresh worker starts at about 66k tokens (prompt, tools, hooks): a smaller budget stops it before it works.
+const MIN_CONTEXT = 90000;
+
 const typeOf = (v) => (Array.isArray(v) ? 'array' : v === null ? 'null' : Number.isInteger(v) ? 'integer' : typeof v);
 const isType = (v, t) => (t === 'number' ? typeof v === 'number' : typeOf(v) === t);
 
@@ -91,6 +94,8 @@ if (workflow) {
     seen.add(id);
   }
   for (const s of workflow.steps) {
+    const ctx = s.budget && s.budget.context;
+    if (typeof ctx === 'number' && ctx < MIN_CONTEXT) problems.push(`workflow.json: step ${s.id} budget.context ${ctx} is below ${MIN_CONTEXT}: a fresh worker already starts at about 66k tokens`);
     const note = path.join(dir, 'steps', `${s.id}-${s.slug}.md`);
     if (!fs.existsSync(note)) problems.push(`steps/${s.id}-${s.slug}.md: missing note for step ${s.id}`);
   }

@@ -1,12 +1,12 @@
 {
   "title": "Resolving a requirement (example)",
   "steps": [
-    { "id": "00", "slug": "intake", "name": "Intake", "applies": "always", "agent": "researcher", "model": "fast", "effort": "low", "budget": { "context": 80000, "calls": 40 }, "gates": ["scope"] },
+    { "id": "00", "slug": "intake", "name": "Intake", "applies": "always", "agent": "researcher", "model": "fast", "effort": "low", "budget": { "context": 90000, "calls": 40 }, "gates": ["scope"] },
     { "id": "01", "slug": "plan", "name": "Plan", "applies": "always", "agent": "worker", "model": "balanced", "effort": "medium", "budget": { "context": 120000, "calls": 60 }, "gates": ["plan"] },
     { "id": "02", "slug": "implement", "name": "Implement", "applies": "when there is code to change", "agent": "worker", "model": "balanced", "effort": "high", "budget": { "context": 200000, "calls": 150 } },
     { "id": "03", "slug": "review", "name": "Review", "applies": "always", "agent": "explorer", "model": "balanced", "effort": "medium", "budget": { "context": 150000, "calls": 80 } },
-    { "id": "04", "slug": "pull-request", "name": "Pull request", "applies": "when there is code to change", "agent": "worker", "model": "fast", "effort": "low", "budget": { "context": 80000, "calls": 40 } },
-    { "id": "05", "slug": "close", "name": "Close", "applies": "always", "agent": "researcher", "model": "fast", "effort": "low", "budget": { "context": 60000, "calls": 30 } }
+    { "id": "04", "slug": "pull-request", "name": "Pull request", "applies": "when there is code to change", "agent": "worker", "model": "fast", "effort": "low", "budget": { "context": 90000, "calls": 40 } },
+    { "id": "05", "slug": "close", "name": "Close", "applies": "always", "agent": "researcher", "model": "fast", "effort": "low", "budget": { "context": 90000, "calls": 30 } }
   ],
   "paths": [["00", "01", "02", "03", "04", "05"], ["00", "05"]],
   "heavy": ["02"]

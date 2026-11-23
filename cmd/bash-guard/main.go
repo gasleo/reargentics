@@ -13,6 +13,14 @@
 //   - python/python3 that resolves to the Microsoft Store alias (WindowsApps).
 //   - Absolute path to the main clone that does not exist there but does in
 //     the cwd's worktree: the agent mixed up the checkout.
+//   - Reading a big file whole: Read without offset/limit, or a shell command
+//     that only dumps one file (cat, type, Get-Content, gc, with no pipe,
+//     redirection or range flag). Measured in resolver step workers: 62% of
+//     what entered the context of the implement step came from whole-file
+//     reads, and every byte stays and is re-read on each later call. Limit:
+//     40 KB when REARGENTICS_STEP_BUDGET is set (a step worker), 120 KB
+//     otherwise; READ_GUARD_KB=<n> overrides it. Images and PDFs are exempt
+//     (Read pages or renders them). READ_GUARD=off disables only this rule.
 //
 // It reads the PreToolUse payload from stdin (tool_name, tool_input, cwd). To
 // block it prints a permissionDecision "deny" with the reason and exits 0,
@@ -35,10 +43,16 @@ import (
 	"reargentics/internal/hookerr"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
 const maxBashBytes = 7000
+
+const (
+	readLimitStepKB = 40
+	readLimitKB     = 120
+)
 
 type payload struct {
 	ToolName       string          `json:"tool_name"`
@@ -107,6 +121,8 @@ func check(p payload, e env) string {
 		Cmd      json.RawMessage `json:"cmd"`
 		FilePath string          `json:"file_path"`
 		Path     string          `json:"path"`
+		Offset   json.RawMessage `json:"offset"`
+		Limit    json.RawMessage `json:"limit"`
 	}
 	_ = json.Unmarshal(p.ToolInput, &in)
 	switch p.ToolName {
@@ -115,6 +131,9 @@ func check(p payload, e env) string {
 			if r := worktreeReason(path, p.Cwd); r != "" {
 				return r
 			}
+		}
+		if p.ToolName == "Read" && len(in.Offset) == 0 && len(in.Limit) == 0 {
+			return bigFileReason(in.FilePath, p.Cwd)
 		}
 		return ""
 	}
@@ -148,6 +167,11 @@ func check(p payload, e env) string {
 	for _, path := range accessPaths(segs) {
 		if r := worktreeReason(path, p.Cwd); r != "" {
 			return r
+		}
+	}
+	if len(segs) == 1 {
+		if file := dumpedFile(segs[0]); file != "" {
+			return bigFileReason(file, p.Cwd)
 		}
 	}
 	return ""
@@ -439,6 +463,74 @@ func pythonReason(seg []token, e env) string {
 		}
 	}
 	return "'" + name + "' resolves to the Microsoft Store alias (" + filepath.ToSlash(resolved) + "), which runs nothing and exits with 'Python was not found'. Use '" + alt + "' (with PYTHONUTF8=1)."
+}
+
+// ---------- big files read whole ----------
+
+// dumpedFile returns the file when the segment's whole purpose is dumping it
+// (cat, type, Get-Content, gc with a single path and nothing else), or "".
+func dumpedFile(seg []token) string {
+	w := commandWord(seg)
+	if w < 0 {
+		return ""
+	}
+	name := baseName(seg[w].val)
+	if strings.ContainsAny(seg[w].val, `/\`) && name != "cat" {
+		return ""
+	}
+	args := seg[w+1:]
+	switch name {
+	case "cat", "type":
+	case "get-content", "gc":
+		if len(args) == 2 && (strings.EqualFold(args[0].val, "-path") || strings.EqualFold(args[0].val, "-literalpath")) {
+			args = args[1:]
+		}
+	default:
+		return ""
+	}
+	if len(args) != 1 || args[0].quotedGlob || args[0].bareGlob {
+		return ""
+	}
+	f := args[0].val
+	if f == "" || strings.HasPrefix(f, "-") || strings.ContainsAny(f, "<>$`%") {
+		return ""
+	}
+	return f
+}
+
+var readExempt = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".bmp": true, ".pdf": true,
+}
+
+func readLimitBytes() int64 {
+	kb := int64(readLimitKB)
+	if os.Getenv("REARGENTICS_STEP_BUDGET") != "" {
+		kb = readLimitStepKB
+	}
+	if v, err := strconv.ParseInt(strings.TrimSpace(os.Getenv("READ_GUARD_KB")), 10, 64); err == nil && v > 0 {
+		kb = v
+	}
+	return kb * 1024
+}
+
+// bigFileReason returns the reason for the block if the file exists and is
+// over the read limit.
+func bigFileReason(file, cwd string) string {
+	if file == "" || strings.EqualFold(os.Getenv("READ_GUARD"), "off") || readExempt[strings.ToLower(filepath.Ext(file))] {
+		return ""
+	}
+	path := filepath.FromSlash(file)
+	if !filepath.IsAbs(path) {
+		if cwd == "" {
+			return ""
+		}
+		path = filepath.Join(filepath.FromSlash(cwd), path)
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() <= readLimitBytes() {
+		return ""
+	}
+	return "'" + filepath.ToSlash(file) + "' is " + itoa(int((st.Size()+1023)/1024)) + " KB: read a range (offset/limit), grep it, or delegate the reading to a subagent that returns a summary. (READ_GUARD=off disables this check.)"
 }
 
 // ---------- main-clone paths from a worktree ----------

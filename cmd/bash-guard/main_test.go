@@ -329,6 +329,118 @@ func TestCorpus(t *testing.T) {
 	t.Logf("successful commands: blocks %d of %d", okBlocked, okTotal)
 }
 
+func TestReadGuard(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(name string, kb int) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(strings.Repeat("x", kb*1024)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	big, mid, small := mk("big.ts", 150), mk("mid.ts", 60), mk("small.ts", 10)
+	img, pdf := mk("shot.png", 150), mk("doc.PDF", 150)
+	read := func(in map[string]any) string {
+		b, _ := json.Marshal(in)
+		return check(payload{ToolName: "Read", ToolInput: b, Cwd: dir}, fakeEnv)
+	}
+	shell := func(tool, cmd string) string {
+		b, _ := json.Marshal(map[string]string{"command": cmd})
+		return check(payload{ToolName: tool, ToolInput: b, Cwd: dir}, fakeEnv)
+	}
+	slash := filepath.ToSlash
+	// default limit 120 KB, no step budget
+	t.Setenv("REARGENTICS_STEP_BUDGET", "")
+	t.Setenv("READ_GUARD_KB", "")
+	t.Setenv("READ_GUARD", "")
+	for _, c := range []struct {
+		name, got, want string
+	}{
+		{"Read big whole", read(map[string]any{"file_path": big}), "150 KB: read a range"},
+		{"cat big", shell("Bash", "cat '"+slash(big)+"'"), "150 KB"},
+		{"cat relative", shell("Bash", "cat big.ts"), "150 KB"},
+		{"type big", shell("PowerShell", "type big.ts"), "150 KB"},
+		{"Get-Content big", shell("PowerShell", "Get-Content big.ts"), "150 KB"},
+		{"Get-Content -Path big", shell("PowerShell", "Get-Content -Path big.ts"), "150 KB"},
+		{"gc big", shell("PowerShell", "gc "+slash(big)), "150 KB"},
+	} {
+		if !strings.Contains(c.got, c.want) {
+			t.Errorf("%s: got %q, want contains %q", c.name, c.got, c.want)
+		}
+	}
+	for _, c := range []struct{ name, got string }{
+		{"Read with offset", read(map[string]any{"file_path": big, "offset": 10})},
+		{"Read with limit", read(map[string]any{"file_path": big, "limit": 100})},
+		{"Read offset 0", read(map[string]any{"file_path": big, "offset": 0, "limit": 50})},
+		{"Read small", read(map[string]any{"file_path": small})},
+		{"Read mid under 120", read(map[string]any{"file_path": mid})},
+		{"Read missing", read(map[string]any{"file_path": filepath.Join(dir, "nope.ts")})},
+		{"Read image", read(map[string]any{"file_path": img})},
+		{"Read pdf", read(map[string]any{"file_path": pdf})},
+		{"cat small", shell("Bash", "cat small.ts")},
+		{"cat missing", shell("Bash", "cat nope.ts")},
+		{"cat piped", shell("Bash", "cat big.ts | head -20")},
+		{"cat redirect", shell("Bash", "cat big.ts > out.txt")},
+		{"cat two files", shell("Bash", "cat big.ts small.ts")},
+		{"cat -n", shell("Bash", "cat -n big.ts")},
+		{"cat and more", shell("Bash", "cat big.ts && echo done")},
+		{"cat stderr redirect", shell("Bash", "cat big.ts 2>&1")},
+		{"cat glob", shell("Bash", "cat *.ts")},
+		{"cat image", shell("Bash", "cat shot.png")},
+		{"head", shell("Bash", "head -50 big.ts")},
+		{"Get-Content TotalCount", shell("PowerShell", "Get-Content big.ts -TotalCount 50")},
+		{"Get-Content Tail", shell("PowerShell", "Get-Content -Tail 50 big.ts")},
+		{"Get-Content piped", shell("PowerShell", "Get-Content big.ts | Select-Object -First 5")},
+		{"cat heredoc write", shell("Bash", "cat > big.ts <<'EOF'\nx\nEOF")},
+	} {
+		if c.got != "" {
+			t.Errorf("%s blocked: %s", c.name, c.got)
+		}
+	}
+
+	// step worker: 40 KB
+	t.Setenv("REARGENTICS_STEP_BUDGET", "1000")
+	if r := read(map[string]any{"file_path": mid}); !strings.Contains(r, "60 KB") {
+		t.Errorf("step budget: 60 KB file not blocked: %q", r)
+	}
+	if r := shell("Bash", "cat mid.ts"); r == "" {
+		t.Error("step budget: cat of 60 KB file not blocked")
+	}
+	if r := read(map[string]any{"file_path": small}); r != "" {
+		t.Errorf("step budget: 10 KB file blocked: %s", r)
+	}
+	if r := read(map[string]any{"file_path": mid, "limit": 80}); r != "" {
+		t.Errorf("step budget: ranged read blocked: %s", r)
+	}
+
+	// override beats the budget in both directions
+	t.Setenv("READ_GUARD_KB", "200")
+	if r := read(map[string]any{"file_path": big}); r != "" {
+		t.Errorf("READ_GUARD_KB=200: 150 KB blocked: %s", r)
+	}
+	t.Setenv("READ_GUARD_KB", "5")
+	if r := read(map[string]any{"file_path": small}); !strings.Contains(r, "10 KB") {
+		t.Errorf("READ_GUARD_KB=5: 10 KB not blocked: %q", r)
+	}
+	t.Setenv("READ_GUARD_KB", "junk")
+	if r := read(map[string]any{"file_path": small}); r != "" {
+		t.Errorf("invalid READ_GUARD_KB falls back to the step limit: %s", r)
+	}
+
+	// READ_GUARD=off disables only these rules
+	t.Setenv("READ_GUARD_KB", "")
+	t.Setenv("READ_GUARD", "off")
+	if r := read(map[string]any{"file_path": big}); r != "" {
+		t.Errorf("READ_GUARD=off: Read blocked: %s", r)
+	}
+	if r := shell("Bash", "cat big.ts"); r != "" {
+		t.Errorf("READ_GUARD=off: cat blocked: %s", r)
+	}
+	if r := shell("PowerShell", "rg -n x e2e/*.spec.ts"); r == "" {
+		t.Error("READ_GUARD=off must not disable the existing rules")
+	}
+}
+
 func trunc(s string) string {
 	s = strings.ReplaceAll(s, "\n", `\n`)
 	if len(s) > 140 {

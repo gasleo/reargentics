@@ -331,6 +331,9 @@ func launchStep(o runOpts) (stepRun, error) {
 		}
 	case "codex":
 		schema = codexSchemaPath()
+		if _, err := os.Stat(schema); err != nil {
+			return stepRun{}, fmt.Errorf("codex contract schema: %w", err)
+		}
 	}
 
 	pointer := pointerPath(t.cfg)

@@ -79,6 +79,7 @@ func setup(t *testing.T) *env {
 	wf := filepath.Join(root, "wf")
 	w(t, filepath.Join(wf, "workflow.json"), workflowJSON)
 	w(t, filepath.Join(root, "schemas", "resolver", "contract.schema.json"), schemaJSON)
+	w(t, filepath.Join(root, "schemas", "resolver", "contract.codex.schema.json"), "{}")
 	w(t, filepath.Join(wf, "brief.md"), "BRIEF-TEXT\n")
 	w(t, filepath.Join(wf, "contract.md"), "CONTRACT-TEXT\n")
 	for _, s := range []string{"00-intake", "01-plan", "02-code"} {

@@ -38,7 +38,7 @@ Each step runs as a **fresh worker** launched by the engine, with only:
 - the step's model, effort and budget from `workflow.json`,
 - on a rerun, the context the coordinator passes with `step run --context <file>`: what the user brought after the contract was written (a decision, a new document in the ticket folder). Without it a rerun only revisits the repo and repeats the previous attempt; `step answer` only takes gates left `waiting`.
 
-The worker writes its contract and ends. If a gate needs the user, the worker writes the question into the contract (`gates.<id>.status: "waiting"`) and ends; the coordinator asks, records the answer and launches a new worker for the same step, which resumes from the contract.
+The worker writes its contract and ends (a claude worker returns it as the final structured output, `--json-schema` with the base contract schema, and the launcher saves it to the contract path; codex writes the file). If a gate needs the user, the worker writes the question into the contract (`gates.<id>.status: "waiting"`) and ends; the coordinator asks, records the answer and launches a new worker for the same step, which resumes from the contract.
 
 - No step inherits the conversation of another: context starts at the base every time.
 - The coordinator has its own budget (small) and the same guard; it never needs more than contracts and the status table.
@@ -54,7 +54,7 @@ A **budget hook** reads the usage of the last call from the transcript (the same
 | Threshold | Action |
 |---|---|
 | 80 % of `context` or `calls` | Injects: "Budget at 80 %: close the step. Write the contract with what is done and what is pending in `pending[]`." |
-| 100 % | Blocks every tool except writing the contract and `journal emit`, with the same message |
+| 100 % | Blocks every tool except writing the contract, `journal emit` and the `StructuredOutput` tool (claude workers return the contract through it), with the same message |
 
 A step that hits 100 % ends with `pending[]` filled; the coordinator offers to continue it in a new worker. A step that repeatedly exceeds its budget is a signal to split it, reported by `doctor`.
 

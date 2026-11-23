@@ -211,7 +211,7 @@ func TestRunWritesResultAndLogLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(filepath.Join(e.runs(), "01-plan.2.result.json"))
-	if !strings.Contains(string(b), `"cause":"no contract written"`) {
+	if !strings.Contains(string(b), `"cause":"no structured output and no contract written"`) {
 		t.Errorf("fail result: %s", b)
 	}
 }

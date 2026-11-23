@@ -15,6 +15,7 @@ import (
 var (
 	fakeContract string
 	fakeState    string
+	fakeStdout   string
 	launched     [][]string // name + args of every launch
 	events       [][]string
 )
@@ -22,7 +23,7 @@ var (
 func fakeCommand(name string, args ...string) *exec.Cmd {
 	launched = append(launched, append([]string{name}, args...))
 	cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess")
-	cmd.Env = append(os.Environ(), "STEP_HELPER=1", "STEP_FAKE_CONTRACT="+fakeContract, "STEP_FAKE_STATE="+fakeState)
+	cmd.Env = append(os.Environ(), "STEP_HELPER=1", "STEP_FAKE_CONTRACT="+fakeContract, "STEP_FAKE_STATE="+fakeState, "STEP_FAKE_STDOUT="+fakeStdout)
 	return cmd
 }
 
@@ -35,6 +36,9 @@ func TestHelperProcess(t *testing.T) {
 	}
 	if s := os.Getenv("STEP_FAKE_STATE"); s != "" {
 		os.WriteFile(os.Getenv("REARGENTICS_STEP_STATE"), []byte(s), 0o666)
+	}
+	if o := os.Getenv("STEP_FAKE_STDOUT"); o != "" {
+		os.Stdout.WriteString(o)
 	}
 	os.Exit(0)
 }
@@ -53,6 +57,14 @@ func w(t *testing.T, p, body string) {
 	}
 }
 
+const schemaJSON = `{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Base <contract>",
+  "type": "object",
+  "required": ["step", "ticket"],
+  "properties": {"step": {"type": "string"}, "global_confidence": {"type": "number", "minimum": 0, "maximum": 1}}
+}`
+
 const workflowJSON = `{"steps":[
 {"id":"00","slug":"intake","name":"Intake","model":"fast","effort":"low","budget":{"context":50000,"calls":20}},
 {"id":"01","slug":"plan","name":"Plan","model":"balanced","effort":"high","budget":{"context":200000,"calls":100}},
@@ -66,6 +78,7 @@ func setup(t *testing.T) *env {
 		slash(filepath.Join(root, "data"))+`","profiles":{"p":{"main":"pm","resolver":{"workflow":"`+slash(filepath.Join(root, "wf"))+`"}}},"active":["p"]}`)
 	wf := filepath.Join(root, "wf")
 	w(t, filepath.Join(wf, "workflow.json"), workflowJSON)
+	w(t, filepath.Join(root, "schemas", "resolver", "contract.schema.json"), schemaJSON)
 	w(t, filepath.Join(wf, "brief.md"), "BRIEF-TEXT\n")
 	w(t, filepath.Join(wf, "contract.md"), "CONTRACT-TEXT\n")
 	for _, s := range []string{"00-intake", "01-plan", "02-code"} {
@@ -89,7 +102,7 @@ func setup(t *testing.T) *env {
 		events = append(events, args)
 		return nil
 	}
-	launched, events, fakeContract, fakeState = nil, nil, "", ""
+	launched, events, fakeContract, fakeState, fakeStdout = nil, nil, "", "", ""
 	t.Cleanup(func() { newCommand, binDir, emit, validate, preflight = oldCmd, oldBin, oldEmit, oldValidate, oldPre })
 
 	e := &env{root: root, wf: wf}
@@ -261,7 +274,7 @@ func TestStatuses(t *testing.T) {
 		{"waiting", `{"gates":{"plan":{"status":"waiting","question":"Approve?","options":["yes","no"]}}}`, "", "waiting", 0,
 			[]string{"gate plan: Approve? [yes, no]", "usage: unknown"}, []string{"gate.wait"}},
 		{"budget", `{"gates":{}}`, `{"calls":100,"max_context":199000,"exceeded":true}`, "budget", 0, nil, []string{"step.end"}},
-		{"nocontract", "", "", "fail", 1, []string{"cause: no contract written"}, []string{"note"}},
+		{"nocontract", "", "", "fail", 1, []string{"cause: no structured output and no contract written"}, []string{"note"}},
 		{"badjson", `{nope`, "", "fail", 1, []string{"cause: invalid JSON"}, []string{"note"}},
 	}
 	for _, c := range cases {
@@ -369,7 +382,7 @@ func TestRunnerAndModels(t *testing.T) {
 	if _, _, err := e.runStep(t, "00"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(launched[0], " "); !strings.HasPrefix(got, "claude -p --model haiku --effort low --permission-mode bypassPermissions --add-dir "+e.ticket) || !strings.HasSuffix(got, "--output-format json") {
+	if got := strings.Join(launched[0], " "); !strings.HasPrefix(got, "claude -p --model haiku --effort low --permission-mode bypassPermissions --add-dir "+e.ticket) || !strings.Contains(got, "--output-format json --json-schema {") || strings.Contains(got, "$schema") {
 		t.Errorf("claude: %s", got)
 	}
 	if _, _, err := e.runStep(t, "02", "--runner", "codex"); err != nil {

@@ -59,11 +59,19 @@ You are headless: never ask the user. A question goes into the contract as ` + "
 
 Outbound actions (push, pull request, issue tracker writes, messages) are never executed: record them in ` + "`actions`" + ` as ` + "`pending-ok`" + `.
 
-Write the contract as JSON to ` + "`{{contract}}`" + ` following the base contract (step, ticket, answers, entities, deviations, low_confidence, global_confidence, evidence, gates, actions, added_steps, artifact) and the package extensions below, and add ` + "`\"pending\": [...]`" + ` for anything left undone.
+{{deliver}} following the base contract (step, ticket, answers, entities, deviations, low_confidence, global_confidence, evidence, gates, actions, added_steps, artifact) and the package extensions below, and add ` + "`\"pending\": [...]`" + ` for anything left undone.
 
 The journal run is already open: record gate, action, checkpoint, block and note events with ` + "`{{journal}} emit <type> --step {{id}}`" + `. Never ` + "`journal start`" + `, and never step.start, step.end or contract.write: the launcher records those.
 
-A hook enforces the step budget (context {{context}}, calls {{calls}}): when it warns, close the step. Finish when the contract is written. Leave no background processes.`
+A hook enforces the step budget (context {{context}}, calls {{calls}}): when it warns, close the step. Finish when the contract is delivered. Leave no background processes.`
+
+// deliver is the runner-dependent sentence of the header. codex keeps writing
+// the file: its --output-schema requires strict schemas and the open contract
+// cannot meet them.
+var deliver = map[string]string{
+	"claude": "End the step by returning the contract as your final structured output instead of writing a file (the launcher saves it to `{{contract}}`),",
+	"codex":  "Write the contract as JSON to `{{contract}}`,",
+}
 
 // Replaceable in tests.
 var (
@@ -252,6 +260,13 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 		return 1, err
 	}
 
+	schema := ""
+	if *runner == "claude" {
+		if schema, err = contractSchema(); err != nil {
+			return 1, err
+		}
+	}
+
 	pointer := pointerPath(t.cfg)
 	if !*dry {
 		if _, err := os.Stat(pointer); err != nil {
@@ -293,7 +308,7 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 			return 1, err
 		}
 	}
-	prompt, err := buildPrompt(t, s, extra)
+	prompt, err := buildPrompt(t, s, extra, *runner)
 	if err != nil {
 		return 1, err
 	}
@@ -301,7 +316,7 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 		return 1, err
 	}
 
-	name, cargs := runnerCommand(*runner, model, s.Effort, t.ticketD, t.cwd)
+	name, cargs := runnerCommand(*runner, model, s.Effort, t.ticketD, t.cwd, schema)
 	added := []string{
 		fmt.Sprintf("REARGENTICS_STEP_BUDGET=%d,%d", *s.Budget.Context, *s.Budget.Calls),
 		"REARGENTICS_STEP_STATE=" + stateFile,
@@ -330,7 +345,7 @@ func cmdRun(args []string, out io.Writer) (int, error) {
 
 	launch := time.Now()
 	cause := launchChild(name, cargs, added, t.cwd, prompt, base, *timeout)
-	st := evaluate(t, launch, cause, stateFile)
+	st := evaluate(t, launch, cause, stateFile, *runner, base+".out.jsonl")
 	// Tells `step log` the attempt is over.
 	note(writeAtomic(base+".result.json", []byte(mustJSON(map[string]string{
 		"status": st.status, "cause": st.cause, "ended": time.Now().UTC().Format(time.RFC3339)})+"\n")))
@@ -411,13 +426,38 @@ func modelFor(rp config.Resolver, runner, tier string) (string, error) {
 	return "", fmt.Errorf("unknown model tier %q (fast, balanced or frontier)", tier)
 }
 
-func runnerCommand(runner, model, effort, ticketDir, cwd string) (string, []string) {
+func runnerCommand(runner, model, effort, ticketDir, cwd, schema string) (string, []string) {
 	if runner == "codex" {
 		return "codex", []string{"exec", "-m", model, "-c", `model_reasoning_effort="` + effort + `"`,
 			"--sandbox", "workspace-write", "--add-dir", ticketDir, "--skip-git-repo-check", "--json", "-C", cwd, "-"}
 	}
 	return "claude", []string{"-p", "--model", model, "--effort", effort,
-		"--permission-mode", "bypassPermissions", "--add-dir", ticketDir, "--output-format", "json"}
+		"--permission-mode", "bypassPermissions", "--add-dir", ticketDir, "--output-format", "json", "--json-schema", schema}
+}
+
+// contractSchema is the base contract schema as literal text for
+// `claude --json-schema`: minified, and without $schema, which the CLI
+// rejects ("no schema with key or ref").
+func contractSchema() (string, error) {
+	p := filepath.Join(filepath.Dir(binDir()), "schemas", "resolver", "contract.schema.json")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", fmt.Errorf("contract schema: %w", err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		return "", fmt.Errorf("contract schema %s: %w", p, err)
+	}
+	delete(doc, "$schema")
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(doc); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(buf.String()), nil
 }
 
 // pointerPath is the coordinator's journal pointer, by the same rule as
@@ -471,11 +511,11 @@ func fenced(b string) string { return "```json\n" + strings.TrimSpace(b) + "\n``
 // buildPrompt composes the worker prompt: header, brief, contract extensions,
 // step note, this step's contract, the coordinator's new context, the previous
 // contract, the others by path.
-func buildPrompt(t *target, s stepDef, extra string) (string, error) {
+func buildPrompt(t *target, s stepDef, extra, runner string) (string, error) {
 	var sb strings.Builder
 	abs, _ := filepath.Abs(t.contract)
 	header := strings.NewReplacer(
-		"{{id}}", s.ID, "{{name}}", s.Name, "{{ticket}}", t.ticket,
+		"{{deliver}}", strings.ReplaceAll(deliver[runner], "{{contract}}", filepath.ToSlash(abs)), "{{id}}", s.ID, "{{name}}", s.Name, "{{ticket}}", t.ticket,
 		"{{contract}}", filepath.ToSlash(abs),
 		"{{journal}}", filepath.ToSlash(filepath.Join(binDir(), "journal.exe")),
 		"{{context}}", strconv.Itoa(*s.Budget.Context), "{{calls}}", strconv.Itoa(*s.Budget.Calls),
@@ -584,7 +624,7 @@ type result struct {
 
 // evaluate decides the status from the contract and the budget state file.
 // cause is non-empty when the child did not run to its end.
-func evaluate(t *target, launch time.Time, cause, stateFile string) result {
+func evaluate(t *target, launch time.Time, cause, stateFile, runner, outFile string) result {
 	r := result{}
 	if b, err := os.ReadFile(stateFile); err == nil {
 		var s state
@@ -599,9 +639,26 @@ func evaluate(t *target, launch time.Time, cause, stateFile string) result {
 	if cause != "" {
 		return fail(cause)
 	}
+	missing := "no contract written"
+	if runner == "claude" {
+		missing = "no structured output and no contract written"
+		if so := structuredOutput(outFile); so != nil {
+			var buf bytes.Buffer
+			if err := json.Indent(&buf, so, "", "  "); err != nil {
+				return fail("invalid structured output: " + err.Error())
+			}
+			buf.WriteByte('\n')
+			if err := os.MkdirAll(filepath.Dir(t.contract), 0o777); err != nil {
+				return fail(err.Error())
+			}
+			if err := writeAtomic(t.contract, buf.Bytes()); err != nil {
+				return fail(err.Error())
+			}
+		}
+	}
 	fi, err := os.Stat(t.contract)
 	if err != nil || fi.ModTime().Before(launch) {
-		return fail("no contract written")
+		return fail(missing)
 	}
 	b, err := os.ReadFile(t.contract)
 	if err != nil {
@@ -686,6 +743,34 @@ func runPreflight(t *target, profile string) []string {
 
 // missingRow matches a blocking row of the preflight table.
 var missingRow = regexp.MustCompile(`\s{2,}missing\s`)
+
+// structuredOutput returns the `structured_output` of the last JSON object in
+// the child's stdout (`claude --output-format json`), nil if there is none.
+func structuredOutput(outFile string) json.RawMessage {
+	b, err := os.ReadFile(outFile)
+	if err != nil {
+		return nil
+	}
+	whole := bytes.TrimSpace(b)
+	cands := [][]byte{whole}
+	lines := bytes.Split(whole, []byte{10})
+	for i := len(lines) - 1; i >= 0; i-- {
+		cands = append(cands, bytes.TrimSpace(lines[i]))
+	}
+	for _, c := range cands {
+		var o struct {
+			SO json.RawMessage `json:"structured_output"`
+		}
+		if json.Unmarshal(c, &o) != nil {
+			continue
+		}
+		if len(o.SO) == 0 || string(o.SO) == "null" {
+			return nil
+		}
+		return o.SO
+	}
+	return nil
+}
 
 // validate is replaceable in tests.
 var validate = validateContract

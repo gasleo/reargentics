@@ -37,10 +37,15 @@ func (f *fixture) transcript(contexts ...int) {
 
 func (f *fixture) run(event, toolInput string) string {
 	f.t.Helper()
+	return f.runTool(event, "X", toolInput)
+}
+
+func (f *fixture) runTool(event, tool, toolInput string) string {
+	f.t.Helper()
 	if toolInput == "" {
 		toolInput = "{}"
 	}
-	in, _ := json.Marshal(map[string]any{"hook_event_name": event, "tool_name": "X",
+	in, _ := json.Marshal(map[string]any{"hook_event_name": event, "tool_name": tool,
 		"tool_input": json.RawMessage(toolInput), "transcript_path": f.tr})
 	var out bytes.Buffer
 	env := map[string]string{"REARGENTICS_STEP_BUDGET": f.budget, "REARGENTICS_STEP_STATE": f.state,
@@ -132,6 +137,18 @@ func TestAllowedWhileExceeded(t *testing.T) {
 		if out := f.run("PreToolUse", input); out != "" {
 			t.Errorf("%s denied: %s", name, out)
 		}
+	}
+}
+
+func TestStructuredOutputAllowedWhileExceeded(t *testing.T) {
+	f := newFixture(t, "200000,150")
+	f.transcript(205000)
+	f.run("PostToolUse", "")
+	if out := f.runTool("PreToolUse", "StructuredOutput", `{"step":"08-implement","ticket":"T-1"}`); out != "" {
+		t.Errorf("StructuredOutput denied: %s", out)
+	}
+	if out := f.runTool("PreToolUse", "Bash", `{"command":"rg foo"}`); !strings.Contains(out, `"deny"`) {
+		t.Errorf("other tool not denied: %s", out)
 	}
 }
 

@@ -6,8 +6,8 @@
 //
 // After each tool call it reads the transcript and keeps the usage in the
 // state file. At 80 % of either limit it tells the model to close the step;
-// at 100 % it announces that only the contract and `journal emit` are still
-// allowed, and from then on PreToolUse denies everything else. Blocking is by
+// at 100 % it announces that only the contract (written or returned as the
+// structured output) and `journal emit` are still allowed, and from then on PreToolUse denies everything else. Blocking is by
 // permissionDecision, never by exit code: exit 2 does not work in Codex on
 // Windows. The step ends with its contract written instead of with the
 // context cut in the middle of a change.
@@ -107,7 +107,7 @@ func run(stdin io.Reader, stdout io.Writer, getenv func(string) string) error {
 				"hookEventName": "PostToolUse", "additionalContext": msg}})
 		}
 	case "PreToolUse":
-		if !st.Exceeded || allowed(in.ToolInput, contract) {
+		if !st.Exceeded || allowed(in.ToolName, in.ToolInput, contract) {
 			return nil
 		}
 		msg := fmt.Sprintf("This call was denied: step budget exhausted (%s). Only writing the contract at %s and journal emit are allowed.", usageText(st, maxCtx, maxCalls), contract)
@@ -132,8 +132,12 @@ func parseBudget(s string) (ctx, calls int, err error) {
 }
 
 // allowed: the call writes the contract (Write, Edit, apply_patch or a shell
-// command all carry its name in the input) or is a journal emit.
-func allowed(input json.RawMessage, contract string) bool {
+// command all carry its name in the input), is a journal emit, or is the
+// StructuredOutput tool through which a claude worker returns the contract.
+func allowed(tool string, input json.RawMessage, contract string) bool {
+	if tool == "StructuredOutput" {
+		return true
+	}
 	s := string(input)
 	if contract != "" && strings.Contains(s, filepath.Base(contract)) {
 		return true

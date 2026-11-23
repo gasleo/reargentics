@@ -84,6 +84,9 @@ dl.arbol ul { margin: 0; padding-left: 18px; }
 .linea .eje { fill: var(--ink-faint); }
 .linea .leyenda { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
 .paso .jr { font-size: 10px; color: var(--status-process); font-weight: 650; }
+.paso .bucle { font-size: 10px; color: var(--ink-soft); }
+.bucle-item p, .bucle-item ul { margin: 6px 0 0; }
+.bucle-item ul { padding-left: 18px; }
 
 /* Worker panel: what the step worker did, tool call by tool call. */
 .worker .worker-cab { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }

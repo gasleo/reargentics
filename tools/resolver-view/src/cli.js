@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { readTicket, ticketState } = require('./ticket');
+const { loopLines } = require('./loops');
 const { readJournal, proyectarJournal, duracion, miles } = require('./journal');
 const { loadWorkflow } = require('./workflow');
 const { resolveContext, stateDir } = require('./config');
@@ -87,7 +88,7 @@ const STEP_STATUS = { completo: 'done', esperando: 'waiting for OK', atencion: '
 
 function printStatus(e, j) {
   const current = e.pasos.find((p) => p.id === e.actual);
-  out(`${e.ticket} · ${e.tipo || 'no triage'} · ${e.recorrido.nombre} · ${e.progreso.hechos}/${e.progreso.total} steps · ${current ? `next is ${current.id}` : 'path finished'}`);
+  out(`${e.ticket} · ${e.tipo || 'no triage'} · ${e.recorrido.nombre} · ${e.progreso.hechos}/${e.progreso.total} steps · ${current ? `next is ${current.id}${e.accionSiguiente ? ` (${e.accionSiguiente})` : ''}` : 'path finished'}`);
   if (j && !j.vacio) {
     const t = j.tokens;
     out(`run ${j.abierta ? 'open' : 'closed'} · ${j.sesiones.length} ${j.sesiones.length === 1 ? 'session' : 'sessions'} · ${duracion(j.duracionMs)} total, ${duracion(j.trabajoMs)} in steps, ${duracion(j.esperaMs)} waiting for the user`);
@@ -96,11 +97,16 @@ function printStatus(e, j) {
     out('no journal: the run was not opened with `journal start`');
   }
   out('');
-  out('step  status         attempts  in steps  agents  errors');
+  const looped = e.pasos.some((x) => x.bucle);
+  out(`step  status         attempts  in steps  agents  errors${looped ? '  loop' : ''}`);
   for (const p of e.pasos.filter((x) => x.aplica || e.contratos[x.id])) {
     const r = j?.pasos?.[p.id];
     const status = r?.enCurso ? 'running' : STEP_STATUS[p.estado] || p.estado;
-    out(`${p.id.padEnd(6)}${status.padEnd(14)} ${String(r?.intentos ?? '—').padEnd(9)} ${duracion(r?.trabajoMs).padEnd(9)} ${String(r?.agentes ?? '—').padEnd(7)} ${r?.errores ?? '—'}`);
+    out(`${p.id.padEnd(6)}${status.padEnd(14)} ${String(r?.intentos ?? '—').padEnd(9)} ${duracion(r?.trabajoMs).padEnd(9)} ${String(r?.agentes ?? '—').padEnd(7)} ${r?.errores ?? '—'}${looped && p.bucle ? `  ↻${p.bucle}` : ''}`);
+  }
+  for (const l of e.bucles) {
+    out('');
+    for (const line of loopLines(l)) out(line);
   }
   const block = (title, rows) => {
     if (!rows.length) return;

@@ -129,6 +129,7 @@ function render() {
   renderLinea(d);
   renderDetalle(d);
   renderAhora(d, actual);
+  renderBucles(d);
   renderJournal(d);
   renderAcciones(d);
   renderRuteo(d);
@@ -156,6 +157,7 @@ function renderStepper(d) {
         h('span', { class: 'num' }, `${p.id}${p.opcional ? ' (opt.)' : ''}`),
         h('span', { class: 'nom' }, p.nombre),
         h('span', { class: 'est' }, label),
+        p.bucle && h('span', { class: 'bucle' }, `↻ ${p.bucle}`),
         d.journal?.pasoActual === p.id && h('span', { class: 'jr' }, '▶ running'),
       );
     }),
@@ -655,9 +657,23 @@ function renderAhora(d, actual) {
     h('div', { class: 'ahora-titulo' }, `${actual.id} · ${actual.nombre}`),
     enCurso ? badge(gates.length ? 'Waiting for your answer' : 'Running', gates.length ? 'warning' : 'process') : estadoBadge(actual.estado),
     ahoraJournal && h('p', {}, ahoraJournal),
+    d.accionSiguiente && h('p', {}, 'Next action: ', h('code', {}, d.accionSiguiente)),
     h('p', {}, enCurso && c ? `Previous contract: ${(ESTADOS[actual.estado] || [actual.estado])[0].toLowerCase()}. ${que || ''}` : que),
     c?.alertas.length > 0 && h('ul', {}, c.alertas.map((a) => h('li', {}, a))),
   );
+}
+
+const FASES_BUCLE = { accepted: 'success', escalated: 'error' };
+
+// The build loop: iteration, phase, last checks and the blockers still open (the engine keeps them in loop-<id>.json).
+function renderBucles(d) {
+  if (!d.bucles?.length) return fill($('bucles'));
+  fill($('bucles'), h('h3', {}, 'Build loop'), ...d.bucles.map((l) => h('div', { class: 'bucle-item' },
+    h('div', {}, h('strong', {}, l.id), ` · iteration ${l.iteracion}/${l.maximo} `, badge(l.fase, FASES_BUCLE[l.fase] || 'process')),
+    l.checks.length > 0 && h('p', {}, 'Checks: ', l.checks.map((c, i) => [i > 0 && ', ', `${c.id} `, badge(c.status, c.status === 'pass' ? 'success' : 'error')])),
+    l.bloqueantes.length > 0 && h('ul', {}, l.bloqueantes.slice(0, 5).map((b) => h('li', {}, h('strong', {}, `${b.id} `), b.issue.slice(0, 70))), l.bloqueantes.length > 5 && h('li', { class: 'vacio' }, `… ${l.bloqueantes.length - 5} more`)),
+    l.escalacion && h('p', {}, 'Escalation: ', l.escalacion),
+  )));
 }
 
 function renderAcciones(d) {

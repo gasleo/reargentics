@@ -2,6 +2,7 @@
 // in <backlog>/<ticket>/resolver/. Read only: it never writes to the backlog.
 const fs = require('fs');
 const path = require('path');
+const { readLoops, projectLoop, FILE: LOOP_FILE } = require('./loops');
 
 const KEY = /^[A-Z][A-Z0-9]+-\d+$/;
 const GLOBAL_THRESHOLD = 0.5;
@@ -49,7 +50,8 @@ function normalizeContract(c) {
   return n;
 }
 
-const jsonFiles = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+// loop-<id>.json is the build loop's state, not a step contract.
+const jsonFiles = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !LOOP_FILE.test(f)).sort();
 const norm = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 const isYes = (v) => ['SI', 'YES'].includes(norm(v));
 const isUser = (r) => r.origen === 'user' || r.confirmado_por === 'usuario' || r.confirmado_por === 'user' || r.confirmed_by === 'user';
@@ -99,6 +101,7 @@ function readTicket(backlog, key) {
   return {
     dir,
     contratos: jsonFiles(dir).map((f) => read(dir, f)),
+    loops: readLoops(dir),
     historial: fs.existsSync(historyDir) ? jsonFiles(historyDir).map((f) => read(historyDir, f)) : [],
   };
 }
@@ -233,7 +236,7 @@ function enrichContract(record, key, questions, warnings, journalActions) {
 }
 
 // `journal`: the projection of the run's journal, when there is one (its actions update the contracts').
-function ticketState(model, key, { contratos, historial }, journal) {
+function ticketState(model, key, { contratos, historial, loops: loopFiles = [] }, journal) {
   const questions = new Map(model.preguntas.map((q) => [q.id, q]));
   const defs = new Map(model.pasos.map((p) => [p.id, p]));
   const warnings = [];
@@ -295,12 +298,16 @@ function ticketState(model, key, { contratos, historial }, journal) {
       estado: contract ? contract.estado : applies ? 'pendiente' : 'no-aplica',
       tieneContrato: Boolean(contract),
       pesado: (model.heavy || []).includes(id),
+      bucle: (model.loops || []).find((l) => l.implement === id || (l.review || []).includes(id))?.id ?? null,
     };
   });
   // A step with alerts is done: the alerts are shown, but they do not stop the routing.
   const done = (p) => p.estado === 'completo' || p.estado === 'atencion';
   const current = steps.find((p) => p.aplica && !done(p));
   if (current && current.estado === 'pendiente') current.estado = 'siguiente';
+  const loops = loopFiles.map(projectLoop);
+  // A step of a loop that was not accepted is run by the loop, not step by step.
+  const accionSiguiente = current?.bucle && loops.find((l) => l.id === current.bucle)?.fase !== 'accepted' ? `step loop --ticket ${key}` : null;
   const applicable = steps.filter((p) => p.aplica);
 
   const versions = {};
@@ -311,6 +318,8 @@ function ticketState(model, key, { contratos, historial }, journal) {
     tipo: intakeAnswers.T1?.valor ?? null,
     recorrido: { id: route.id, nombre: route.nombre },
     actual: current?.id ?? null,
+    accionSiguiente,
+    bucles: loops,
     progreso: { hechos: applicable.filter(done).length, total: applicable.length },
     pasos: steps,
     contratos: contractsByStep,

@@ -42,8 +42,8 @@ import (
 )
 
 const usage = `usage:
-  step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--context FILE] [--dry-run]
-  step loop   --ticket T [--loop ID] [--profile P] [--runner claude|codex] [--review-runner R] [--cwd DIR] [--timeout 90m] [--extend N]
+  step run    --ticket T --step NN [--profile P] [--runner claude|codex|antigravity] [--cwd DIR] [--timeout 90m] [--context FILE] [--dry-run]
+  step loop   --ticket T [--loop ID] [--profile P] [--runner claude|codex|antigravity] [--review-runner R] [--cwd DIR] [--timeout 90m] [--extend N]
   step finding add   --ticket T [--loop ID] --text TEXT [--severity blocker|major|minor] [--where FILE:LINE] [--profile P]
   step finding close --ticket T [--loop ID] --id F3 --reason TEXT [--profile P]
   step answer --ticket T --step NN --gate G --value V [--profile P]
@@ -72,8 +72,9 @@ A hook enforces the step budget (context {{context}}, calls {{calls}}): when it 
 // the final answer in a strict envelope (--output-schema requires strict
 // schemas and the open contract cannot meet them); the launcher converts it.
 var deliver = map[string]string{
-	"claude": "End the step by returning the contract as your final structured output instead of writing a file (the launcher saves it to `{{contract}}`),",
-	"codex":  "End the step by returning the contract as your final answer in the envelope of the output schema, not by writing a file (answers, gates and actions are arrays of objects with an id or name; entities, evidence and artifact go as JSON text in `entities_json`, `evidence_json` and `artifact_json`; unused optional fields are null; the launcher saves it to `{{contract}}`),",
+	"claude":      "End the step by returning the contract as your final structured output instead of writing a file (the launcher saves it to `{{contract}}`),",
+	"antigravity": "End the step by returning the contract as your final structured output instead of writing a file (the launcher saves it to `{{contract}}`),",
+	"codex":       "End the step by returning the contract as your final answer in the envelope of the output schema, not by writing a file (answers, gates and actions are arrays of objects with an id or name; entities, evidence and artifact go as JSON text in `entities_json`, `evidence_json` and `artifact_json`; unused optional fields are null; the launcher saves it to `{{contract}}`),",
 }
 
 // Replaceable in tests.
@@ -97,6 +98,8 @@ var (
 var defaultModels = map[string]map[string]string{
 	"claude": {"fast": "haiku", "balanced": "sonnet", "frontier": "opus"},
 	"codex":  {"fast": "gpt-6-luna", "balanced": "gpt-6-sol", "frontier": "gpt-6-astra"},
+	// antigravity (agy) runs Gemini; the effort goes in --effort.
+	"antigravity": {"fast": "gemini-3.8-flash-medium", "balanced": "gemini-4-argon-medium", "frontier": "gemini-4-argon-high"},
 }
 
 type stepDef struct {
@@ -325,7 +328,7 @@ func launchStep(o runOpts) (stepRun, error) {
 
 	schema := ""
 	switch runner {
-	case "claude":
+	case "claude", "antigravity":
 		if schema, err = contractSchema(); err != nil {
 			return stepRun{}, err
 		}
@@ -385,7 +388,7 @@ func launchStep(o runOpts) (stepRun, error) {
 		return stepRun{}, err
 	}
 
-	name, cargs := runnerCommand(runner, model, s.Effort, t.ticketD, t.cwd, schema, finalPath(base))
+	name, cargs := runnerCommand(runner, model, s.Effort, t.ticketD, t.cwd, schema, finalPath(base), promptFile)
 	added := []string{
 		fmt.Sprintf("REARGENTICS_STEP_BUDGET=%d,%d", *s.Budget.Context, *s.Budget.Calls),
 		"REARGENTICS_STEP_STATE=" + stateFile,
@@ -520,8 +523,14 @@ var codexGitEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.director
 
 // runnerCommand builds the worker command. schema is the literal contract
 // schema for claude and the envelope schema file for codex, which writes its
-// final answer to final.
-func runnerCommand(runner, model, effort, ticketDir, cwd, schema, final string) (string, []string) {
+// final answer to final. agy does not read the prompt from stdin, so it gets
+// a one-line pointer to promptFile.
+func runnerCommand(runner, model, effort, ticketDir, cwd, schema, final, promptFile string) (string, []string) {
+	if runner == "antigravity" {
+		return "agy", []string{"--model", model, "--effort", effort, "--dangerously-skip-permissions",
+			"--add-dir", ticketDir, "--output-format", "json", "--json-schema", schema,
+			"-p=Read " + filepath.ToSlash(promptFile) + " and follow it: it is your whole task."}
+	}
 	if runner == "codex" {
 		return "codex", []string{"exec", "-m", model, "-c", `model_reasoning_effort="` + effort + `"`,
 			"--sandbox", "workspace-write", "--add-dir", ticketDir, "--skip-git-repo-check", "--json",
@@ -765,7 +774,7 @@ func evaluate(t *target, launch time.Time, cause, stateFile, runner, outFile str
 			}
 		}
 	}
-	if runner == "claude" {
+	if runner == "claude" || runner == "antigravity" {
 		missing = "no structured output and no contract written"
 		if so := structuredOutput(outFile); so != nil {
 			var buf bytes.Buffer

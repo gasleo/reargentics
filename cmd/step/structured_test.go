@@ -10,13 +10,18 @@ import (
 )
 
 func TestRunnerCommandSchemaArg(t *testing.T) {
-	_, args := runnerCommand("claude", "sonnet", "high", "/t", "/c", `{"type":"object"}`, "/f")
+	_, args := runnerCommand("claude", "sonnet", "high", "/t", "/c", `{"type":"object"}`, "/f", "/p.md")
 	n := len(args)
 	if args[n-2] != "--json-schema" || args[n-1] != `{"type":"object"}` {
 		t.Errorf("args: %v", args)
 	}
-	_, args = runnerCommand("codex", "m", "high", "/t", "/c", "/s/contract.codex.schema.json", "/f/x.final.json")
+	name, args := runnerCommand("antigravity", "gemini-4-argon-high", "high", "/t", "/c", `{"type":"object"}`, "/f", "/r/x.prompt.md")
 	got := strings.Join(args, " ")
+	if name != "agy" || !strings.Contains(got, `--json-schema {"type":"object"}`) || !strings.HasPrefix(args[len(args)-1], "-p=Read /r/x.prompt.md ") {
+		t.Errorf("antigravity: %s %v", name, args)
+	}
+	_, args = runnerCommand("codex", "m", "high", "/t", "/c", "/s/contract.codex.schema.json", "/f/x.final.json", "/p.md")
+	got = strings.Join(args, " ")
 	if strings.Contains(got, "--json-schema") || !strings.Contains(got, "--output-schema /s/contract.codex.schema.json -o /f/x.final.json -C /c -") {
 		t.Errorf("codex args: %v", args)
 	}

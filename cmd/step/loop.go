@@ -308,10 +308,13 @@ func (lr *loopRun) implement() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if r.status != "done" {
+	c := readLoopContract(t.contract)
+	// A partial implement that addressed every open blocker and declared its
+	// checks goes on: the checks and the review judge it, and its leftover
+	// pending (a push, another step's work) is not a reason to rerun it.
+	if r.status != "done" && !(r.status == "partial" && len(c.Checks) > 0 && st.coversBlockers(c.Addressed)) {
 		return true, saveLoop(lr.t, st)
 	}
-	c := readLoopContract(t.contract)
 	st.upsertChecks(c.Checks)
 	for _, id := range c.Addressed {
 		if f := st.find(id); f != nil && f.Status == "open" {
@@ -380,10 +383,13 @@ func (lr *loopRun) review() (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if r.status != "done" {
+		c := readLoopContract(t.contract)
+		// A review that stops partial because a blocker must be fixed first
+		// has done its part: the fix is the implementer's, not a reason to
+		// rerun the same review.
+		if r.status != "done" && !(r.status == "partial" && c.hasOpenBlocker()) {
 			return true, saveLoop(lr.t, st)
 		}
-		c := readLoopContract(t.contract)
 		for _, f := range c.Findings {
 			if f.ID == "" {
 				st.add(finding{Source: "review:" + lr.def.Review[st.ReviewNext], Severity: f.Severity, Where: f.Where, Issue: f.Issue})
@@ -575,6 +581,16 @@ func (st *loopState) blockers() []string {
 
 func (st *loopState) disputed() []string { return st.blockersIn("disputed") }
 
+// coversBlockers reports whether addressed names every open blocker.
+func (st *loopState) coversBlockers(addressed []string) bool {
+	for _, id := range st.blockersIn("open") {
+		if !slices.Contains(addressed, id) {
+			return false
+		}
+	}
+	return true
+}
+
 func (st *loopState) blockersIn(status ...string) []string {
 	ids := []string{}
 	for _, f := range st.Findings {
@@ -609,6 +625,16 @@ func readLoopContract(p string) loopContract {
 		_ = json.Unmarshal(b, &c)
 	}
 	return c
+}
+
+// hasOpenBlocker reports whether the review left a blocker not closed.
+func (c loopContract) hasOpenBlocker() bool {
+	for _, f := range c.Findings {
+		if f.Severity == "blocker" && f.Status != "closed" && f.Status != "waived" {
+			return true
+		}
+	}
+	return false
 }
 
 // oneLine collapses a finding to one line of at most n characters.

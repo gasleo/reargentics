@@ -340,6 +340,56 @@ func TestLoopReviewRunner(t *testing.T) {
 	}
 }
 
+func TestLoopPartialReviewWithBlockerGoesToImplement(t *testing.T) {
+	le := loopSetup(t, 3)
+	partial := reviewStep(finding1("blocker", "plural lost"))
+	partial.status = "partial"
+	le.steps = []fakeStep{le.impl(true), partial, le.impl(true, "F1"),
+		reviewStep(map[string]any{"id": "F1", "severity": "blocker", "issue": "plural lost", "status": "closed"})}
+	le.checkQ = []bool{true, true}
+	out, code := le.loop(t)
+	if code != 0 {
+		t.Fatalf("code %d\n%s", code, out)
+	}
+	le.wantRan(t, "01", "02", "01", "02")
+	if st := le.state(t); st.Phase != "accepted" {
+		t.Fatalf("phase %s", st.Phase)
+	}
+
+	le = loopSetup(t, 3)
+	le.steps = []fakeStep{le.impl(true), {"partial", mustJSON(map[string]any{"step": "02-code", "ticket": "T-1"})}}
+	le.loop(t)
+	if st := le.state(t); st.Phase != "review" {
+		t.Fatalf("a partial review without blockers must stop to resume, phase %s", st.Phase)
+	}
+}
+
+func TestLoopPartialImplementThatCoversBlockersGoesOn(t *testing.T) {
+	le := loopSetup(t, 3)
+	le.steps = []fakeStep{le.impl(true), reviewStep(finding1("blocker", "nil deref")), {"waiting", `{"step":"01-plan","ticket":"T-1"}`}}
+	le.checkQ = []bool{true, true}
+	le.loop(t)
+	partial := le.impl(true, "F1")
+	partial.status = "partial"
+	le.steps = []fakeStep{partial, reviewStep(map[string]any{"id": "F1", "severity": "blocker", "issue": "nil deref", "status": "closed"})}
+	out, code := le.loop(t)
+	if code != 0 || le.state(t).Phase != "accepted" {
+		t.Fatalf("code %d phase %s\n%s", code, le.state(t).Phase, out)
+	}
+
+	le = loopSetup(t, 3)
+	le.steps = []fakeStep{le.impl(true), reviewStep(finding1("blocker", "nil deref")), {"waiting", `{"step":"01-plan","ticket":"T-1"}`}}
+	le.checkQ = []bool{true}
+	le.loop(t)
+	partial = le.impl(true)
+	partial.status = "partial"
+	le.steps = []fakeStep{partial}
+	le.loop(t)
+	if st := le.state(t); st.Phase != "implement" {
+		t.Fatalf("a partial implement that leaves a blocker unaddressed must stop, phase %s", st.Phase)
+	}
+}
+
 func TestLoopStopsAndResumes(t *testing.T) {
 	le := loopSetup(t, 3)
 	le.steps = []fakeStep{{"waiting", `{"step":"01-plan","ticket":"T-1"}`}}

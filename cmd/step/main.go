@@ -43,7 +43,7 @@ import (
 
 const usage = `usage:
   step run    --ticket T --step NN [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--context FILE] [--dry-run]
-  step loop   --ticket T [--loop ID] [--profile P] [--runner claude|codex] [--cwd DIR] [--timeout 90m] [--extend N]
+  step loop   --ticket T [--loop ID] [--profile P] [--runner claude|codex] [--review-runner R] [--cwd DIR] [--timeout 90m] [--extend N]
   step finding add   --ticket T [--loop ID] --text TEXT [--severity blocker|major|minor] [--where FILE:LINE] [--profile P]
   step finding close --ticket T [--loop ID] --id F3 --reason TEXT [--profile P]
   step answer --ticket T --step NN --gate G --value V [--profile P]
@@ -392,6 +392,9 @@ func launchStep(o runOpts) (stepRun, error) {
 		"REARGENTICS_STEP_CONTRACT=" + t.contract,
 		"JOURNAL_POINTER=" + pointer,
 	}
+	if runner == "codex" {
+		added = append(added, codexGitEnv...)
+	}
 	if o.dry {
 		return stepRun{status: "dry", lines: []string{
 			fmt.Sprintf("command: %s %s", name, strings.Join(cargs, " ")),
@@ -493,7 +496,12 @@ func mustJSON(v any) string {
 // modelFor maps a tier to a model: config override first, then the defaults.
 func modelFor(rp config.Resolver, runner, tier string) (string, error) {
 	if _, ok := defaultModels[runner]; !ok {
-		return "", fmt.Errorf("unknown runner %q (claude or codex)", runner)
+		known := make([]string, 0, len(defaultModels))
+		for r := range defaultModels {
+			known = append(known, r)
+		}
+		sort.Strings(known)
+		return "", fmt.Errorf("unknown runner %q (known: %s)", runner, strings.Join(known, ", "))
 	}
 	if m := rp.Models[runner][tier]; m != "" {
 		return m, nil
@@ -503,6 +511,12 @@ func modelFor(rp config.Resolver, runner, tier string) (string, error) {
 	}
 	return "", fmt.Errorf("unknown model tier %q (fast, balanced or frontier)", tier)
 }
+
+// codexGitEnv trusts every repo for git inside codex's sandbox, whose user is
+// not the owner of the product worktrees: without it git refuses them as
+// "dubious ownership". It goes by environment so the user's global git config
+// is left alone.
+var codexGitEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*"}
 
 // runnerCommand builds the worker command. schema is the literal contract
 // schema for claude and the envelope schema file for codex, which writes its

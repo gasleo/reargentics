@@ -24,6 +24,7 @@ type loopEnv struct {
 	*env
 	steps    []fakeStep
 	ran      []string // step ids, in order
+	runners  []string // runner of each launch, in order
 	prompts  []*loopPrompt
 	checkQ   []bool // result of each check run, in order
 	checkRun int
@@ -41,6 +42,7 @@ func loopSetup(t *testing.T, max int) *loopEnv {
 		f := le.steps[0]
 		le.steps = le.steps[1:]
 		le.ran = append(le.ran, o.t.step().ID)
+		le.runners = append(le.runners, o.runner)
 		le.prompts = append(le.prompts, o.loop)
 		if f.contract != "" {
 			w(t, o.t.contract, f.contract)
@@ -318,6 +320,23 @@ func TestLoopMinorDoesNotBlock(t *testing.T) {
 	le.loop(t)
 	if st := le.state(t); st.Phase != "accepted" || len(st.Findings) != 2 {
 		t.Fatalf("%+v", st)
+	}
+}
+
+func TestLoopReviewRunner(t *testing.T) {
+	le := loopSetup(t, 3)
+	le.steps = []fakeStep{le.impl(true), reviewStep()}
+	le.loop(t, "--runner", "claude", "--review-runner", "codex")
+	if got := strings.Join(le.runners, ","); got != "claude,codex" {
+		t.Fatalf("runners %s, want claude,codex", got)
+	}
+
+	le = loopSetup(t, 3)
+	w(t, filepath.Join(le.wf, "workflow.json"), strings.Replace(fmt.Sprintf(loopWorkflowJSON, 3), `"max_iterations"`, `"review_runners":{"02":"codex"},"max_iterations"`, 1))
+	le.steps = []fakeStep{le.impl(true), reviewStep()}
+	le.loop(t)
+	if got := strings.Join(le.runners, ","); got != ",codex" {
+		t.Fatalf("runners %q, want the default for implement and codex from review_runners for 02", got)
 	}
 }
 

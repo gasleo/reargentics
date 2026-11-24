@@ -38,6 +38,10 @@ type loopDef struct {
 	Implement     string   `json:"implement"`
 	Review        []string `json:"review"`
 	MaxIterations int      `json:"max_iterations"`
+	// ReviewRunners runs review steps on another provider than the one that
+	// implemented (whoever codes does not review), by step id: a code review
+	// fits another provider, a QA that drives a browser may not.
+	ReviewRunners map[string]string `json:"review_runners"`
 }
 
 type check struct {
@@ -167,15 +171,16 @@ func saveLoop(t *target, st *loopState) error {
 
 // loopRun is one `step loop` invocation.
 type loopRun struct {
-	t       *target
-	def     loopDef
-	st      *loopState
-	profile string
-	runner  string
-	timeout time.Duration
-	last    *stepRun
-	lastID  string
-	notes   []string
+	t            *target
+	def          loopDef
+	st           *loopState
+	profile      string
+	runner       string
+	reviewRunner string // --review-runner: every review step; else review_runners, else runner
+	timeout      time.Duration
+	last         *stepRun
+	lastID       string
+	notes        []string
 }
 
 func (lr *loopRun) event(typ string, data map[string]any) {
@@ -196,6 +201,7 @@ func cmdLoop(args []string, out io.Writer) (int, error) {
 	ticket := fs.String("ticket", "", "")
 	loopID := fs.String("loop", "", "")
 	runner := fs.String("runner", "", "")
+	reviewRunner := fs.String("review-runner", "", "")
 	cwd := fs.String("cwd", "", "")
 	timeout := fs.Duration("timeout", 90*time.Minute, "")
 	extend := fs.Int("extend", 0, "")
@@ -214,7 +220,7 @@ func cmdLoop(args []string, out io.Writer) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	lr := &loopRun{t: t, def: def, st: st, profile: *profile, runner: *runner, timeout: *timeout}
+	lr := &loopRun{t: t, def: def, st: st, profile: *profile, runner: *runner, reviewRunner: *reviewRunner, timeout: *timeout}
 	if *extend != 0 {
 		if *extend < 0 || st.Phase != "escalated" {
 			return 1, errors.New("--extend needs a positive number and an escalated loop")
@@ -271,12 +277,18 @@ func (lr *loopRun) run(stepID string, role string) (stepRun, *target, error) {
 		return stepRun{}, nil, err
 	}
 	var section string
+	runner := lr.runner
 	if role == "implement" {
 		section = implementSection(lr.st, t)
 	} else {
 		section = reviewSection(lr.st, t)
+		if lr.reviewRunner != "" {
+			runner = lr.reviewRunner
+		} else if r := lr.def.ReviewRunners[stepID]; r != "" {
+			runner = r
+		}
 	}
-	r, err := runStep(runOpts{t: t, profile: lr.profile, runner: lr.runner, timeout: lr.timeout,
+	r, err := runStep(runOpts{t: t, profile: lr.profile, runner: runner, timeout: lr.timeout,
 		loop: &loopPrompt{section: section, pathOnly: lr.st.Iteration > 1}})
 	if err == nil {
 		lr.last, lr.lastID = &r, stepID

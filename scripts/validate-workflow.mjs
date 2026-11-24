@@ -109,6 +109,9 @@ if (workflow) {
     if (loopIds.has(l.id)) problems.push(`${where}: duplicate loop id`);
     loopIds.add(l.id);
     if (!seen.has(l.implement)) problems.push(`${where}: implement names unknown step ${l.implement}`);
+    for (const r of Object.keys(l.review_runners || {})) {
+      if (!(l.review || []).includes(r)) problems.push(`${where}: review_runners names ${r}, which is not a review step`);
+    }
     for (const r of l.review || []) {
       if (!seen.has(r)) problems.push(`${where}: review names unknown step ${r}`);
       else if (r === l.implement) problems.push(`${where}: implement ${r} is also in review`);

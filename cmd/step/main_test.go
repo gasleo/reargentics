@@ -16,14 +16,15 @@ var (
 	fakeContract string
 	fakeState    string
 	fakeStdout   string
-	launched     [][]string // name + args of every launch
+	fakeEdit     string     // a file the fake worker overwrites
+	launched    [][]string // name + args of every launch
 	events       [][]string
 )
 
 func fakeCommand(name string, args ...string) *exec.Cmd {
 	launched = append(launched, append([]string{name}, args...))
 	cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess")
-	cmd.Env = append(os.Environ(), "STEP_HELPER=1", "STEP_FAKE_CONTRACT="+fakeContract, "STEP_FAKE_STATE="+fakeState, "STEP_FAKE_STDOUT="+fakeStdout)
+	cmd.Env = append(os.Environ(), "STEP_HELPER=1", "STEP_FAKE_CONTRACT="+fakeContract, "STEP_FAKE_STATE="+fakeState, "STEP_FAKE_STDOUT="+fakeStdout, "STEP_FAKE_EDIT="+fakeEdit)
 	return cmd
 }
 
@@ -39,6 +40,9 @@ func TestHelperProcess(t *testing.T) {
 	}
 	if o := os.Getenv("STEP_FAKE_STDOUT"); o != "" {
 		os.Stdout.WriteString(o)
+	}
+	if f := os.Getenv("STEP_FAKE_EDIT"); f != "" {
+		os.WriteFile(f, []byte("edited by the worker\n"), 0o666)
 	}
 	os.Exit(0)
 }
@@ -103,7 +107,7 @@ func setup(t *testing.T) *env {
 		events = append(events, args)
 		return nil
 	}
-	launched, events, fakeContract, fakeState, fakeStdout = nil, nil, "", "", ""
+	launched, events, fakeContract, fakeState, fakeStdout, fakeEdit = nil, nil, "", "", "", ""
 	t.Cleanup(func() { newCommand, binDir, emit, validate, preflight = oldCmd, oldBin, oldEmit, oldValidate, oldPre })
 
 	e := &env{root: root, wf: wf}

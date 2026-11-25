@@ -108,10 +108,59 @@ type stepDef struct {
 	Name   string `json:"name"`
 	Model  string `json:"model"`
 	Effort string `json:"effort"`
+	Agent  string `json:"agent"` // role: "explorer", "researcher", "worker", or "<role> + <helper>"
 	Budget *struct {
 		Context *int `json:"context"`
 		Calls   *int `json:"calls"`
 	} `json:"budget"`
+}
+
+// role is the step's main role, the first word of agent; "worker" if unset.
+func (s stepDef) role() string {
+	if f := strings.Fields(strings.ToLower(s.Agent)); len(f) > 0 {
+		return f[0]
+	}
+	return "worker"
+}
+
+// readOnly roles read the repo and never change it: they run tests and builds,
+// but an edit, a commit or a checkout fails the step.
+func (s stepDef) readOnly() bool {
+	r := s.role()
+	return r == "explorer" || r == "researcher"
+}
+
+// resolveRunner is the runner of a launch: the flag, else the profile's, else claude.
+func resolveRunner(rp config.Resolver, runner string) string {
+	if runner == "" {
+		runner = rp.Runner
+	}
+	if runner == "" {
+		runner = "claude"
+	}
+	return runner
+}
+
+// runnerBinary is the CLI each runner launches.
+var runnerBinary = map[string]string{"claude": "claude", "codex": "codex", "antigravity": "agy"}
+
+// providerOf is who trained the model. It is the runner's provider, except in
+// antigravity, which also serves Claude and GPT models: there the model says.
+func providerOf(runner, model string) string {
+	m := strings.ToLower(model)
+	switch {
+	case runner == "claude":
+		return "anthropic"
+	case runner == "codex":
+		return "openai"
+	case strings.HasPrefix(m, "claude"):
+		return "anthropic"
+	case strings.HasPrefix(m, "gpt"):
+		return "openai"
+	case runner == "antigravity":
+		return "google"
+	}
+	return runner
 }
 
 type gate struct {
@@ -315,12 +364,7 @@ func launchStep(o runOpts) (stepRun, error) {
 		return stepRun{}, fmt.Errorf("workflow.json: step %s lacks model, effort or budget (validate with scripts/validate-workflow.mjs)", s.ID)
 	}
 	rp := t.cfg.Profiles[t.profile].Resolver
-	if runner == "" {
-		runner = rp.Runner
-	}
-	if runner == "" {
-		runner = "claude"
-	}
+	runner = resolveRunner(rp, runner)
 	model, err := modelFor(rp, runner, s.Model)
 	if err != nil {
 		return stepRun{}, err
@@ -418,9 +462,18 @@ func launchStep(o runOpts) (stepRun, error) {
 			"type": "step.context", "attempt": attempt, "text": o.extra})))
 	}
 
+	before := ""
+	if s.readOnly() {
+		before = revisionOf(t.cwd)
+	}
 	launch := time.Now()
 	cause := launchChild(name, cargs, added, t.cwd, prompt, base, o.timeout)
 	st := evaluate(t, launch, cause, stateFile, runner, base+".out.jsonl")
+	if before != "" {
+		if after := revisionOf(t.cwd); after != before {
+			st.status, st.cause = "fail", fmt.Sprintf("role %s changed the repo (%s → %s): it only reads", s.role(), before, after)
+		}
+	}
 	// Tells `step log` the attempt is over.
 	note(writeAtomic(base+".result.json", []byte(mustJSON(map[string]string{
 		"status": st.status, "cause": st.cause, "ended": time.Now().UTC().Format(time.RFC3339)})+"\n")))
@@ -633,6 +686,9 @@ func buildPromptLoop(t *target, s stepDef, extra, runner string, lp *loopPrompt)
 		"{{context}}", strconv.Itoa(*s.Budget.Context), "{{calls}}", strconv.Itoa(*s.Budget.Calls),
 	).Replace(workerHeader)
 	sb.WriteString("## Worker\n\n" + header + "\n\n")
+	if s.readOnly() {
+		sb.WriteString("## Role\n\nYou are the " + s.role() + ": you read the repo under your cwd and never change it. Run tests and builds if the step needs them, but do not edit, create or delete tracked files, commit, stash or check out. The launcher compares the repo before and after and fails the step if it changed. A fix you find goes into the contract, not into the code.\n\n")
+	}
 	if schema, ok := readOpt(filepath.Join(filepath.Dir(binDir()), "schemas", "resolver", "contract.schema.json")); ok {
 		sb.WriteString("## Base contract schema\n\nThe launcher validates the contract against it.\n\n" + fenced(schema) + "\n")
 	}

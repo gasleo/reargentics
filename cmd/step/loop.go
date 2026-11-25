@@ -282,10 +282,8 @@ func (lr *loopRun) run(stepID string, role string) (stepRun, *target, error) {
 		section = implementSection(lr.st, t)
 	} else {
 		section = reviewSection(lr.st, t)
-		if lr.reviewRunner != "" {
-			runner = lr.reviewRunner
-		} else if r := lr.def.ReviewRunners[stepID]; r != "" {
-			runner = r
+		if runner, err = lr.reviewerRunner(t); err != nil {
+			return stepRun{}, nil, err
 		}
 	}
 	r, err := runStep(runOpts{t: t, profile: lr.profile, runner: runner, timeout: lr.timeout,
@@ -294,6 +292,56 @@ func (lr *loopRun) run(stepID string, role string) (stepRun, *target, error) {
 		lr.last, lr.lastID = &r, stepID
 	}
 	return r, t, err
+}
+
+// reviewerCandidates is the order in which a reviewer of another provider is looked for.
+var reviewerCandidates = []string{"claude", "codex", "antigravity"}
+
+// reviewerRunner picks the runner of review step t. Whoever codes does not
+// review: an explicit runner (--review-runner, review_runners) is kept, and a
+// reviewer role without one goes to the first installed runner whose model
+// comes from another provider than the implementer's. With none installed it
+// stays on the implementer's runner, always in a fresh session; both cases of
+// a shared provider are recorded in the journal.
+func (lr *loopRun) reviewerRunner(t *target) (string, error) {
+	explicit := lr.reviewRunner
+	if explicit == "" {
+		explicit = lr.def.ReviewRunners[t.step().ID]
+	}
+	if explicit == "" && !t.step().readOnly() {
+		return lr.runner, nil
+	}
+	rp := lr.t.cfg.Profiles[lr.t.profile].Resolver
+	impl, err := lr.t.forStep(lr.def.Implement)
+	if err != nil {
+		return "", err
+	}
+	implRunner := resolveRunner(rp, lr.runner)
+	implModel, err := modelFor(rp, implRunner, impl.step().Model)
+	if err != nil {
+		return "", err
+	}
+	implProvider := providerOf(implRunner, implModel)
+	same := func(runner string) bool {
+		m, err := modelFor(rp, runner, t.step().Model)
+		return err == nil && providerOf(runner, m) == implProvider
+	}
+	data := map[string]any{"step": t.step().ID, "implementer": implRunner + " " + implModel, "provider": implProvider}
+	if explicit != "" {
+		if same(explicit) {
+			data["runner"], data["reason"] = explicit, "configured"
+			lr.event("review.same-provider", data)
+		}
+		return explicit, nil
+	}
+	for _, c := range reviewerCandidates {
+		if _, err := lookPath(runnerBinary[c]); err == nil && !same(c) {
+			return c, nil
+		}
+	}
+	data["runner"], data["reason"] = implRunner, "no runner of another provider installed"
+	lr.event("review.same-provider", data)
+	return lr.runner, nil
 }
 
 // implement returns stop=true if the step needs the coordinator.

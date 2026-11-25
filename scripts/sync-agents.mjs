@@ -176,6 +176,53 @@ function syncClaudeAgents(agents, dir, label) {
   }
 }
 
+// Claude tool → Antigravity tools. An Antigravity subagent without `tools` gets a default set
+// with no file writes and no shell, and an unknown name fails the run ("not found in
+// registry"): names checked against agy 1.5.16. MCP tools are not listed: Antigravity
+// subagents inherit the MCP servers (inheritMcp) and `call_mcp_tool` is not a valid name.
+const AGY_TOOLS = {
+  Read: ["view_file"],
+  Grep: ["grep_search"],
+  Glob: ["find_by_name", "list_dir"],
+  Write: ["write_to_file"],
+  Edit: ["replace_file_content", "multi_replace_file_content"],
+  MultiEdit: ["replace_file_content", "multi_replace_file_content"],
+  Bash: ["run_command", "manage_task"],
+  WebFetch: ["read_url_content"],
+  WebSearch: ["search_web"],
+  Task: ["invoke_subagent"],
+  Agent: ["invoke_subagent"],
+};
+
+// Without claude-tools the Claude agent inherits every tool, so the Antigravity one gets all.
+function agyTools(meta) {
+  const claude = (meta["claude-tools"] ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  const names = claude.length ? claude.flatMap((t) => AGY_TOOLS[t] ?? []) : Object.values(AGY_TOOLS).flat();
+  return [...new Set(names)];
+}
+
+// Copy for Antigravity: its own `tools` list right after the opening `---`.
+function agyAgentText(text, meta) {
+  const nl = text.includes("\r\n") ? "\r\n" : "\n";
+  return text.replace(/^(---\r?\n)([\s\S]*?\r?\n---)/, (_, open, rest) =>
+    `${open}tools: [${agyTools(meta).join(", ")}]${nl}${rest.replace(/^tools:.*\r?\n/gm, "")}`);
+}
+
+function syncAgyAgents(agents, dir, label) {
+  let st = null;
+  try { st = fs.lstatSync(dir); } catch {}
+  if (st?.isSymbolicLink()) {
+    // It used to be a link to the source; with `tools` it has to be a translated copy.
+    if (CHECK) return drift.push(`${label} is a link; it must be a generated copy`);
+    fs.unlinkSync(dir);
+    log(`  removed  link ${label}`);
+  }
+  for (const a of agents) writeIfChanged(path.join(dir, a.file), agyAgentText(a.text, a.fm.meta), `${label}/${a.file}`);
+  for (const e of listDir(dir)) {
+    if (e.name.endsWith(".md") && !agents.some((a) => a.file === e.name)) removePath(path.join(dir, e.name), `${label}/${e.name}`);
+  }
+}
+
 // Antigravity cuts each rules file at 24,000 bytes; what follows never reaches the model.
 const RULE_LIMIT = 24000;
 function checkRuleSize(text, label) {
@@ -233,7 +280,7 @@ function syncRepo(root) {
     .map((e) => ({ file: e.name, text: agnosticAgentText(fs.readFileSync(rel(".claude", "agents", e.name), "utf8")) }))
     .map((a) => ({ ...a, fm: parseFrontmatter(a.text) }))
     .filter((a) => a.fm?.meta.name);
-  for (const a of agents) if (gen(`.agents/agents/${a.file}`)) writeIfChanged(rel(".agents", "agents", a.file), a.text, `.agents/agents/${a.file}`);
+  for (const a of agents) if (gen(`.agents/agents/${a.file}`)) writeIfChanged(rel(".agents", "agents", a.file), agyAgentText(a.text, a.fm.meta), `.agents/agents/${a.file}`);
   if (gen(".codex")) {
     syncCodexAgents(agents, rel(".codex", "agents"), ".claude/agents", ".codex/agents");
     const mcp = JSON.parse(read(rel(".mcp.json")) ?? '{"mcpServers":{}}').mcpServers ?? {};
@@ -493,8 +540,7 @@ function syncHome(home) {
     const agents = loadAgents(agentsDir, "~/.agents/agents");
     syncClaudeAgents(agents, path.join(claude, "agents"), "~/.claude/agents");
     syncCodexAgents(agents, path.join(codex, "agents"), "~/.agents/agents", "~/.codex/agents");
-    // Antigravity understands the source as is.
-    if (agy) linkDir(agentsDir, path.join(agy, "agents"), "~/.gemini/config/agents");
+    if (agy) syncAgyAgents(agents, path.join(agy, "agents"), "~/.gemini/config/agents");
   }
 
   const mcpFile = read(path.join(src, "mcp.json"));

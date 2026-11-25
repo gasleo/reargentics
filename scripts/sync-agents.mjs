@@ -293,7 +293,11 @@ function syncRepo(root) {
   const re = new RegExp(`(?:${escapeRe(OVERLAY_START)}|${escapeRe(OVERLAY_START_LEGACY)})\\r?\\n([\\s\\S]*?)${escapeRe(OVERLAY_END)}\\r?\\n?`);
   const before = (cur.match(re)?.[1] ?? "").split(/\r?\n/).filter(Boolean).map((l) => l.replace(/^\//, ""));
   for (const p of before) if (!generated.includes(p) && !isTracked(p)) removePath(rel(p), p);
-  const block = `${OVERLAY_START}\n${generated.map((p) => "/" + p).join("\n")}\n${OVERLAY_END}\n`;
+  // Every worktree of the repo shares this file: the block keeps the union of what each one
+  // generates, or two worktrees with different skills would rewrite it on every run. An entry
+  // no worktree generates anymore only excludes a path that does not exist.
+  const listed = [...new Set([...before, ...generated])].sort();
+  const block = `${OVERLAY_START}\n${listed.map((p) => "/" + p).join("\n")}\n${OVERLAY_END}\n`;
   const next = re.test(cur) ? cur.replace(re, block) : cur + (cur.endsWith("\n") || !cur ? "" : "\n") + block;
   writeIfChanged(excludeFile, next, ".git/info/exclude");
 }

@@ -64,7 +64,9 @@ Outbound actions (push, pull request, issue tracker writes, messages) are never 
 
 {{deliver}} following the base contract (step, ticket, answers, entities, deviations, low_confidence, global_confidence, evidence, gates, actions, added_steps, artifact) and the package extensions below, and add ` + "`\"pending\": [...]`" + ` for anything left undone.
 
-The journal run is already open: record gate, action, checkpoint, block and note events with ` + "`{{journal}} emit <type> --step {{id}}`" + `. Never ` + "`journal start`" + `, and never step.start, step.end or contract.write: the launcher records those.
+The journal run is already open: record events with ` + "`{{journal}} emit <type> --step {{id}} [--data '<JSON object>']`" + `, for example ` + "`{{journal}} emit note --step {{id}} --data '{\"text\":\"...\"}'`" + `. The only types are gate.wait, gate.answer, action.pending, action.ok, action.done, action.discard, checkpoint, block, unblock and note, and the only flags are --step and --data (single quotes keep the JSON intact in bash and PowerShell); there is no --note, --message or --summary. Emit action.done only after the command it records exited 0. Never ` + "`journal start`" + `, and never step.start, step.end or contract.write: the launcher records those.
+
+Paths inside the contract use forward slashes: a Windows backslash breaks the JSON.
 
 A hook enforces the step budget (context {{context}}, calls {{calls}}): when it warns, close the step. Finish when the contract is delivered. Leave no background processes.`
 

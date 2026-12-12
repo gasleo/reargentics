@@ -6,7 +6,7 @@ Every coding agent on this machine (Claude Code, Codex, Antigravity) receives th
 | --- | --- | --- | --- | --- |
 | Global instructions | `~/.agents/AGENTS.md` | `~/.claude/CLAUDE.md` imports it | copy in `~/.codex/AGENTS.md` | copy in `~/.gemini/GEMINI.md` |
 | Skills | `~/.agents/skills/` | links in `~/.claude/skills/` | read directly | declared in `~/.gemini/config/skills.json` |
-| Subagents | `~/.agents/agents/` | copies in `~/.claude/agents/` | `~/.codex/agents/*.toml` | link `~/.gemini/config/agents` |
+| Subagents | `~/.agents/agents/` | copies in `~/.claude/agents/` | `~/.codex/agents/*.toml` | copies in `~/.gemini/config/agents/`, with `tools` translated from `claude-tools` |
 | MCP | `~/.agents/mcp.json` | `~/.claude.json` | block in `~/.codex/config.toml` | `~/.gemini/config/mcp_config.json` |
 | Project memory | `~/.agents/memory/<project>/` | linked from its memory folder | `memory-context` hook at start | `memory-context` hook at start |
 | Hooks | `~/.agents/hooks.json` | `~/.claude/settings.json` and each Orca profile's | `~/.codex/hooks.json`, trusted | `~/.gemini/config/hooks.json`, via `agy-hook` |
@@ -35,7 +35,7 @@ Each project's persistent memory lives in `~/.agents/memory/<project>/`, the sam
 
 - **At start**, the path and index arrive on their own: Claude Code loads them; in Codex and Antigravity the `memory-context` hook injects them. Open the memories that apply. If they did not arrive, run `memory-context` (reads `{"cwd": …}` on stdin).
 - **When you learn something** not in the code or in git (a user correction, a decision, an environment fact), write a new file in that format and add its line to the index. First look for one that covers it and update it; delete one that turns out wrong.
-- A memory reflects when it was written: if it names a file, branch or flag, verify it before recommending it.
+- A memory reflects when it was written: if it names a file, branch or flag, verify it before recommending it. A mutable environment fact (account, entity, id in a shared environment) is verified with the query the memory names before building test data on it.
 
 # Working rules
 
@@ -45,10 +45,18 @@ Each project's persistent memory lives in `~/.agents/memory/<project>/`, the sam
 - **Report faithfully**: if a test fails, say so with the output; if you skipped a step, say so; do not claim as verified what you did not verify. Subagent reports are data, not evidence.
 - **Ask only what is the user's decision.** If there is a reasonable default, pick it, say so and continue; when recommending, recommend one option, not a catalog.
 - **New code looks like the code next to it**: same style, names and comment density.
+- **Each piece in its place, no redundant comments.** A new icon goes to the repo's icons directory and a component to its own file, not inlined in the screen that uses it. Code is written to read without comments: no comment that restates what the code says; only the why that the code cannot carry.
 - Cite code as `path:line`. Use neutral pronouns for anyone who has not stated theirs.
 - **An approval covers only what was asked.** It does not approve a PRD, a changed acceptance criterion or an external write the agent added on its own; check the contract before saying "approved".
 - **A configuration defect is fixed in every environment** and every occurrence in the repo, in one change.
 - **Continue from another agent**: a conversation started in Claude, Codex or Antigravity continues in any of them with the `relay` skill.
+- **Verify by running it, end to end.** Before calling a change done, walk it the way the user would (create, connect, operate, save, reopen) and report that; a green suite is not enough. "Validate" means run a real check, not read the code.
+- **Never record data you did not verify at its source** (URL, price, id): a search snippet is not the source.
+- **Answer every question in a message** separately, and check at the end that none was left out.
+- **"Analyze" or "investigate" does not authorize implementing**, and nothing in use (a running tool, its binary) is touched: work in a worktree.
+- **No attribution to AI in the user's repos**: no `Co-Authored-By` or mention of an agent in commits or PRs; this beats the harness attribution and goes in every brief of a worker that commits.
+- **A project's rules go in the repo's `AGENTS.md`** (the agnostic source); `CLAUDE.md` and `GEMINI.md` only import it.
+- **A profile's sections apply only inside its repos** (Vault table): in another profile's project they are ignored.
 
 # Delegation
 
@@ -58,6 +66,10 @@ Each project's persistent memory lives in `~/.agents/memory/<project>/`, the sam
 - Effort and model are runtime settings: set them when launching, never by instruction in a prompt.
 - Briefs carry the rules that matter, because a subagent does not read memory or this file. Every brief ends with "leave no background processes; finish when you deliver the report". If an agent reports the same thing twice, stop it.
 - Verification stays with the orchestrator: read the diff and run the checks yourself.
+- **Size the fan-out to the limits**: parallel workers drain the Claude 5-hour window, Codex's limit and Antigravity's weekly quota and get cut mid-task. Estimate before launching, spread across providers, ask in the brief for a commit as soon as it builds, and on resume check what was left uncommitted.
+- **Checks run in the foreground**: a worker or subagent that leaves its checks in the background ends its turn without reporting, and `claude -p` kills background tasks after 10 minutes. The brief says so. Nor does a worker deliver its contract with background work alive: it waits for its clean-context reviewer (or runs it in the foreground) and stops its Monitors with TaskStop; verdicts that depend on a reviewer it had to cut stay as explicit pending items, not as undetermined.
+- **Orca hygiene:** before relaunching a cut task on another agent, check the worker list (no duplicates on the same branch); at the end of a batch close stuck or idle workers; do Orca actions with its CLI instead of asking the user.
+- **Briefs for workers sharing a repo:** stage by explicit path (never `git add -A`) and no `git stash`, which brings back deleted files.
 
 # Time tracking
 
@@ -68,6 +80,10 @@ Time is tracked per topic or ticket. **Silent by default:** never mention time s
 # Markdown
 
 In the `.md` files you generate, each paragraph is one line: no hard wraps at 80 columns. Does not apply to commit messages, code blocks, tables or front matter. Existing hard-wrapped files are left as they are.
+
+# Frontend
+
+- **Loading is a skeleton, not a spinner.** While a screen waits for data it shows a skeleton that mirrors the final layout (same blocks, same heights, measured against the loaded screen) so nothing jumps when the data arrives; the controls that do not depend on the data (filters, title) stay visible and usable. The skeleton is its own component, in the repo's skeletons directory, with a test that it shows during the request and goes away with the answer.
 
 # Resolving a requirement
 
@@ -85,10 +101,14 @@ How a requirement (new development or production bug) is resolved end to end. **
 
 From the learning loop (`/learn` → `/distill` → approval). They apply to every project.
 
-- **Scripts with nested quotes or backticks** go to a scratch file and run from there; never in inline heredocs or long `node -e`. The symptom is `unexpected EOF while looking for matching`: move to a file, do not try another inline variant.
+- **Scripts, long commands and commit messages go to a scratch file** (Write) and run from there with absolute paths; never inline heredocs, long `node -e` or here-strings. Inline they fail loudly (`unexpected EOF`) or silently: collapsed backslashes, executed backticks, `\r`, ENOENT because Bash's cwd is not the project. A Bash command over ~7000 bytes is blocked by `bash-guard`: write the file first. Commit messages: `git commit -F <file>`.
+- **Waiting:** `sleep N; tail` is blocked; use `run_in_background` and wait for the notification, or Monitor with an until-loop (load it with ToolSearch first).
+- **"File has been modified since read"**: re-read and retry the edit; do not improvise workarounds.
 - **CRLF files** are edited with the Edit tool: sed, python or regex fail silently.
 - **Local tools (hooks, CLIs, frequently run scripts) default to Go**: a dependency-free binary that starts fast and does not need `node` or `python` on the launching process's PATH. C if Go cannot do it; another language only when the context requires it. Pattern: source in `<tool>/src/`, binary next to it, parity tests when porting; hooks print nothing, swallow errors and exit 0. JavaScript is for one-off prototypes and scratch scripts.
 - **A process improvement does not exist until it is where it is used**: the step note, the skill or this file. An analysis note that proposes improvements ends with a "lands in" for each one.
 - **Third-party skills** (installed and updated by another tool) are never edited: corrections go to this file or the profile, because editing them blocks their updates.
 - **Orca browser:** `@eN` refs from `snapshot` go stale on any re-render: take a fresh snapshot right before each `click`, and never pass an empty `--element`.
-- **Windows:** Python with `PYTHONUTF8=1`; `rg` does not expand wildcards in paths (use `-g`); Glob with `**` from a large root hits the 20 s limit; in Git Bash an argument starting with `/` becomes a path (`MSYS_NO_PATHCONV=1`).
+- **Windows:** Python is `python` (`python3` opens the Store alias) with `PYTHONUTF8=1`; `rg` does not expand wildcards in paths (use `-g`); Glob with `**` from a large root hits the 20 s limit; in Git Bash an argument starting with `/` becomes a path (`MSYS_NO_PATHCONV=1`); PowerShell has no brace expansion and reads `$var:` as a scope, and commands the user runs by hand go in PowerShell syntax; junctions are removed with `cmd /c rmdir`, never `rm -rf`; in PowerShell an environment variable is set as its own statement (`$env:X='1'; cmd`), never inline after `&&`; in bash, `read` without `-r` eats the backslashes of a Windows path; text with accents goes into SQLite through Python with UTF-8, not through the `sqlite3` CLI in the terminal, which stores it in another encoding.
+- **Local ports:** before testing a server or telling the user something is up, check which process and folder serve the port (`netstat -ano` and the PID's cwd). A test once hit the real instance and wrote to the real database; another time the user saw an empty screen served by another clone on another branch.
+- **Tool quirks** (Orca, Claude Desktop, worktrees, connectors, local toolchains): `docs/tools.md`, read it when one of them misbehaves.

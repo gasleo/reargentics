@@ -419,7 +419,8 @@ function condense(file, since) {
       continue;
     }
     if (o.type === "attachment" && o.attachment?.type === "queued_command") {
-      const p = String(o.attachment.prompt || "");
+      const raw = o.attachment.prompt;
+      const p = typeof raw === "string" ? raw : textOf(raw) || (raw?.text ?? (raw ? JSON.stringify(raw) : ""));
       flush();
       const inj = injected(p, t);
       if (inj) lines.push(inj);

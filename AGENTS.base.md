@@ -50,9 +50,9 @@ Each project's persistent memory lives in `~/.agents/memory/<project>/`, the sam
 - **An approval covers only what was asked.** It does not approve a PRD, a changed acceptance criterion or an external write the agent added on its own; check the contract before saying "approved".
 - **A configuration defect is fixed in every environment** and every occurrence in the repo, in one change.
 - **Continue from another agent**: a conversation started in Claude, Codex or Antigravity continues in any of them with the `relay` skill.
-- **Verify by running it, end to end.** Before calling a change done, walk it the way the user would (create, connect, operate, save, reopen) and report that; a green suite is not enough. "Validate" means run a real check, not read the code.
+- **Verify by running it, end to end.** Before calling a change done, walk it the way the user would (create, connect, operate, save, reopen) and report that; a green suite is not enough. "Validate" means run a real check, not read the code. For UI, look at it yourself in the browser against the reference screen before handing it over.
 - **Never record data you did not verify at its source** (URL, price, id): a search snippet is not the source.
-- **Answer every question in a message** separately, and check at the end that none was left out.
+- **Answer every question in a message** separately, and check at the end that none was left out. A yes/no question gets the yes or no in the first line. If "point N" or "that one" could refer to another chat or document, ask in one line before starting.
 - **"Analyze" or "investigate" does not authorize implementing**, and nothing in use (a running tool, its binary) is touched: work in a worktree.
 - **No attribution to AI in the user's repos**: no `Co-Authored-By` or mention of an agent in commits or PRs; this beats the harness attribution and goes in every brief of a worker that commits.
 - **A project's rules go in the repo's `AGENTS.md`** (the agnostic source); `CLAUDE.md` and `GEMINI.md` only import it.
@@ -83,7 +83,7 @@ In the `.md` files you generate, each paragraph is one line: no hard wraps at 80
 
 # Frontend
 
-- **Loading is a skeleton, not a spinner.** While a screen waits for data it shows a skeleton that mirrors the final layout (same blocks, same heights, measured against the loaded screen) so nothing jumps when the data arrives; the controls that do not depend on the data (filters, title) stay visible and usable. The skeleton is its own component, in the repo's skeletons directory, with a test that it shows during the request and goes away with the answer.
+- **Loading is a skeleton, not a spinner.** While a screen waits for data it shows a skeleton that mirrors the final layout (same blocks, same heights, measured against the loaded screen) so nothing jumps when the data arrives; the controls that do not depend on the data (filters, title) stay visible and usable. The skeleton is its own component, in the repo's skeletons directory, with a test that it shows during the request and goes away with the answer. In a microfrontend mounted in a shell there is one skeleton end to end: align the shell's, the remote's fallback, the MF's Suspense and the screen's, so a reload does not show several in sequence.
 
 # Resolving a requirement
 
@@ -93,7 +93,7 @@ How a requirement (new development or production bug) is resolved end to end. **
 2. **PRD** with the organization's context: what is new, what changes, what can break. No implementation without an approved PRD.
 3. **Slideshow** (`/slideshow`) when it validates understanding before implementing or communicates the result after; if there is no audience or decision, no deck.
 4. **Implement** on a branch named after the ticket, following the repo's conventions, with tests in the same commit as the change they cover.
-5. **Code review** before the PR: coverage of what was added; good practices where they solve something, not as ritual.
+5. **Code review** before the PR, by a provider other than the one that implemented (a Codex or Antigravity worker via Orca when Claude wrote it), never a subagent of the implementer: coverage of what was added; good practices where they solve something, not as ritual.
 6. **Pull request** with before/after evidence and what was tested, attached or inlined, never cited as a local path.
 7. **Validate in the environment.** Static tests validate the code, not the integrated system. Nothing is reported as **certified** until both stages pass.
 
@@ -103,6 +103,7 @@ From the learning loop (`/learn` → `/distill` → approval). They apply to eve
 
 - **Scripts, long commands and commit messages go to a scratch file** (Write) and run from there with absolute paths; never inline heredocs, long `node -e` or here-strings. Inline they fail loudly (`unexpected EOF`) or silently: collapsed backslashes, executed backticks, `\r`, ENOENT because Bash's cwd is not the project. A Bash command over ~7000 bytes is blocked by `bash-guard`: write the file first. Commit messages: `git commit -F <file>`.
 - **Waiting:** `sleep N; tail` is blocked; use `run_in_background` and wait for the notification, or Monitor with an until-loop (load it with ToolSearch first).
+- **Rate-limited APIs in the background** (an LLM or TTS SDK) run with a hard timeout and retries off, and their progress is checked: SDKs retry silently when the quota runs out and the process hangs for hours.
 - **"File has been modified since read"**: re-read and retry the edit; do not improvise workarounds.
 - **CRLF files** are edited with the Edit tool: sed, python or regex fail silently.
 - **Local tools (hooks, CLIs, frequently run scripts) default to Go**: a dependency-free binary that starts fast and does not need `node` or `python` on the launching process's PATH. C if Go cannot do it; another language only when the context requires it. Pattern: source in `<tool>/src/`, binary next to it, parity tests when porting; hooks print nothing, swallow errors and exit 0. JavaScript is for one-off prototypes and scratch scripts.
